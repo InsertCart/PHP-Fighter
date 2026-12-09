@@ -1,0 +1,417 @@
+using System.Reflection;
+using PhpFigher.Core.Models;
+using PhpFigher.Core.Services;
+
+namespace PhpFigher.App;
+
+public static class WebUiEndpoints
+{
+    private const string FaviconSvg = """
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="14" fill="#0284c7"/>
+          <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-weight="700" font-size="26">PF</text>
+        </svg>
+        """;
+
+    public static void MapControlPanel(this WebApplication app)
+    {
+        app.MapGet("/favicon.ico", () => Results.Content(FaviconSvg, "image/svg+xml"));
+
+        app.MapGet("/", () =>
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var resName = asm.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith("index.html", StringComparison.OrdinalIgnoreCase));
+            if (resName is null)
+            {
+                return Results.NotFound("Embedded UI resource missing.");
+            }
+
+            using var stream = asm.GetManifestResourceStream(resName)!;
+            using var reader = new StreamReader(stream);
+            return Results.Content(reader.ReadToEnd(), "text/html; charset=utf-8");
+        });
+
+        app.MapGet("/api/state", (
+            StackPaths paths,
+            StackConfigStore configStore,
+            RuntimeManager runtime,
+            StackServiceManager services) =>
+        {
+            var cfg = configStore.LoadOrCreate();
+            var publicDir = paths.ResolvePublicDir(cfg.PublicRoot);
+            var statuses = services.GetStatus();
+            var installed = runtime.ListInstalled();
+
+            var sites = Directory.Exists(publicDir)
+                ? Directory.GetDirectories(publicDir)
+                    .Select(Path.GetFileName)
+                    .Where(n => !string.IsNullOrWhiteSpace(n) && !n.StartsWith('.'))
+                    .OrderBy(n => n)
+                    .ToArray()
+                : [];
+
+            return Results.Ok(new
+            {
+                rootDir = paths.RootDir,
+                publicDir,
+                os = PlatformInfo.CurrentOs.ToString(),
+                arch = PlatformInfo.ArchString,
+                vcRedistOk = PlatformInfo.HasWindowsVcRedist(),
+                config = cfg,
+                installed,
+                services = statuses,
+                sites,
+                portStatus = new
+                {
+                    httpAvailable = PortManager.IsPortAvailable(cfg.Ports.HttpPort),
+                    mysqlAvailable = PortManager.IsPortAvailable(cfg.Ports.MysqlPort),
+                    fastCgiAvailable = PortManager.IsPortAvailable(cfg.Ports.FastCgiPort)
+                }
+            });
+        });
+
+        app.MapGet("/api/ports/suggest/{start:int}", (int start) =>
+            Results.Ok(new { suggested = PortManager.FindNextAvailablePort(start) }));
+
+        app.MapGet("/api/tasks/current", (DownloadTaskTracker tracker) =>
+            Results.Ok(tracker.GetSnapshot()));
+
+        app.MapGet("/api/wordpress/info", async (CatalogService catalog, CancellationToken ct) =>
+        {
+            var (version, url) = await catalog.GetLatestWordPressAsync(ct);
+            return Results.Ok(new { version, downloadUrl = url });
+        });
+
+        app.MapGet("/api/catalog/{kind}", async (
+            string kind,
+            bool? archives,
+            CatalogService catalog,
+            CancellationToken ct) =>
+        {
+            if (!Enum.TryParse<RuntimeKind>(kind, true, out var parsed))
+            {
+                return Results.BadRequest(new { error = $"Unknown runtime kind '{kind}'." });
+            }
+
+            try
+            {
+                IReadOnlyList<PackageRelease> releases = parsed switch
+                {
+                    RuntimeKind.Php => await catalog.GetPhpReleasesAsync(archives ?? false, ct),
+                    RuntimeKind.Mysql => await catalog.GetMysqlReleasesAsync(ct),
+                    RuntimeKind.Nginx => await catalog.GetNginxReleasesAsync(ct),
+                    RuntimeKind.Apache => await catalog.GetApacheReleasesAsync(ct),
+                    _ => []
+                };
+                return Results.Ok(releases.Take(80));
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = $"Failed to fetch {kind} catalog: {ex.Message}" });
+            }
+        });
+
+        app.MapPost("/api/install", async (
+            InstallRequest req,
+            CatalogService catalog,
+            RuntimeManager runtime,
+            DownloadTaskTracker tracker,
+            CancellationToken ct) =>
+        {
+            if (!Enum.TryParse<RuntimeKind>(req.Kind, true, out var kind))
+            {
+                return Results.BadRequest(new { error = $"Invalid runtime kind '{req.Kind}'." });
+            }
+
+            try
+            {
+                PackageRelease? release = kind switch
+                {
+                    RuntimeKind.Php => await catalog.ResolvePhpReleaseAsync(req.Version, req.Variant, ct),
+                    RuntimeKind.Mysql => await catalog.ResolveMysqlReleaseAsync(req.Version, ct),
+                    RuntimeKind.Nginx => (await catalog.GetNginxReleasesAsync(ct))
+                        .FirstOrDefault(r => r.Version.Equals(req.Version, StringComparison.OrdinalIgnoreCase)),
+                    RuntimeKind.Apache => (await catalog.GetApacheReleasesAsync(ct))
+                        .FirstOrDefault(r => r.Version.Equals(req.Version, StringComparison.OrdinalIgnoreCase)),
+                    _ => null
+                };
+
+                if (release is null)
+                {
+                    return Results.NotFound(new { error = $"Could not find {kind} version '{req.Version}'." });
+                }
+
+                if (!tracker.TryStart($"Installing {release.Kind}", $"{release.Version} ({release.Variant})", release.DownloadUrl, out var jobId))
+                {
+                    return Results.Conflict(new { error = "Another download/installation is already in progress." });
+                }
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var progress = new Progress<DownloadProgress>(p => tracker.ReportProgress(p));
+                        tracker.SetStage($"Downloading {release.FileName}...");
+                        await runtime.InstallAsync(release, setActive: true, progress, CancellationToken.None);
+                        tracker.Complete($"Installed {release.Kind} {release.Version} ({release.Variant})");
+                    }
+                    catch (Exception ex)
+                    {
+                        tracker.Fail(ex.Message);
+                    }
+                }, CancellationToken.None);
+
+                return Results.Accepted($"/api/tasks/current", new
+                {
+                    jobId,
+                    version = $"{release.Version} ({release.Variant})",
+                    sourceUrl = release.DownloadUrl
+                });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapPost("/api/config", (
+            UpdateConfigRequest req,
+            StackConfigStore configStore) =>
+        {
+            try
+            {
+                var cfg = configStore.LoadOrCreate();
+
+                if (!string.IsNullOrWhiteSpace(req.WebServer) &&
+                    Enum.TryParse<WebServerType>(req.WebServer, true, out var ws))
+                {
+                    cfg.WebServer = ws;
+                }
+                if (!string.IsNullOrWhiteSpace(req.PublicRoot)) cfg.PublicRoot = req.PublicRoot.Trim();
+                if (req.ActivePhpVersion is not null) cfg.ActivePhpVersion = req.ActivePhpVersion;
+                if (req.ActiveMysqlVersion is not null) cfg.ActiveMysqlVersion = req.ActiveMysqlVersion;
+                if (req.ActiveApacheVersion is not null) cfg.ActiveApacheVersion = req.ActiveApacheVersion;
+                if (req.ActiveNginxVersion is not null) cfg.ActiveNginxVersion = req.ActiveNginxVersion;
+
+                if (req.HttpPort is >= 1 and <= 65535) cfg.Ports.HttpPort = req.HttpPort.Value;
+                if (req.MysqlPort is >= 1 and <= 65535) cfg.Ports.MysqlPort = req.MysqlPort.Value;
+                if (req.FastCgiPort is >= 1 and <= 65535) cfg.Ports.FastCgiPort = req.FastCgiPort.Value;
+
+                configStore.Save(cfg);
+                return Results.Ok(cfg);
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapPost("/api/service/{name}/{action}", async (
+            string name,
+            string action,
+            StackServiceManager services,
+            CancellationToken ct) =>
+        {
+            var logs = new List<string>();
+            try
+            {
+                switch (action.ToLowerInvariant())
+                {
+                    case "start":
+                        await services.StartServiceAsync(name, logs.Add, ct);
+                        break;
+                    case "stop":
+                        await services.StopServiceAsync(name, logs.Add, ct);
+                        break;
+                    case "restart":
+                        await services.StopServiceAsync(name, logs.Add, ct);
+                        await services.StartServiceAsync(name, logs.Add, ct);
+                        break;
+                    default:
+                        return Results.BadRequest(new { error = $"Unknown service action '{action}'." });
+                }
+
+                return Results.Ok(new { logs, services = services.GetStatus() });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message, logs });
+            }
+        });
+
+        app.MapPost("/api/stack/{action}", async (
+            string action,
+            StackServiceManager services,
+            CancellationToken ct) =>
+        {
+            var logs = new List<string>();
+            try
+            {
+                switch (action.ToLowerInvariant())
+                {
+                    case "start":
+                        await services.StartAllAsync(logs.Add, ct);
+                        break;
+                    case "stop":
+                        await services.StopAllAsync(logs.Add, ct);
+                        break;
+                    case "restart":
+                        await services.StopAllAsync(logs.Add, ct);
+                        await services.StartAllAsync(logs.Add, ct);
+                        break;
+                    default:
+                        return Results.BadRequest(new { error = $"Unknown action '{action}'." });
+                }
+
+                return Results.Ok(new { logs, services = services.GetStatus() });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message, logs });
+            }
+        });
+
+        app.MapPost("/api/db/create", async (
+            DbCreateRequest req,
+            StackServiceManager services,
+            CancellationToken ct) =>
+        {
+            var cleanName = new string((req.Name ?? string.Empty).Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+            if (string.IsNullOrWhiteSpace(cleanName))
+            {
+                return Results.BadRequest(new { error = "Please enter a valid database name (letters, digits, underscore)." });
+            }
+
+            try
+            {
+                await services.ExecuteMysqlSqlAsync(
+                    $"CREATE DATABASE IF NOT EXISTS `{cleanName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
+                    ct);
+                return Results.Ok(new { database = cleanName });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapPost("/api/wordpress/init", async (
+            WpInitRequest req,
+            CatalogService catalog,
+            RuntimeManager runtime,
+            StackServiceManager services,
+            StackConfigStore configStore,
+            DownloadTaskTracker tracker,
+            CancellationToken ct) =>
+        {
+            var rawSite = string.IsNullOrWhiteSpace(req.SiteName) ? "wordpress" : req.SiteName.Trim();
+            var siteName = new string(rawSite.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').ToArray());
+            if (string.IsNullOrWhiteSpace(siteName))
+            {
+                return Results.BadRequest(new { error = "Invalid folder name for WordPress." });
+            }
+
+            var dbName = new string(siteName.Replace('-', '_').Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+            var (wpVersion, wpUrl) = await catalog.GetLatestWordPressAsync(ct);
+
+            if (!tracker.TryStart($"Installing WordPress into public/{siteName}", $"WordPress {wpVersion}", wpUrl, out var jobId))
+            {
+                return Results.Conflict(new { error = "Another download/installation is already in progress." });
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var progress = new Progress<DownloadProgress>(p => tracker.ReportProgress(p));
+                    tracker.SetStage($"Downloading WordPress {wpVersion} from {wpUrl}...");
+                    var siteDir = await runtime.InstallWordPressAsync(siteName, wpUrl, progress, CancellationToken.None);
+
+                    var cfg = configStore.LoadOrCreate();
+                    if (runtime.ResolveActive(RuntimeKind.Mysql, cfg.ActiveMysqlVersion) is not null)
+                    {
+                        tracker.SetStage($"Ensuring MySQL is running & creating database '{dbName}'...");
+                        await services.ExecuteMysqlSqlAsync(
+                            $"CREATE DATABASE IF NOT EXISTS `{dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
+                            CancellationToken.None);
+                    }
+
+                    tracker.SetStage("Configuring wp-config.php...");
+                    var sample = Path.Combine(siteDir, "wp-config-sample.php");
+                    var target = Path.Combine(siteDir, "wp-config.php");
+                    if (File.Exists(sample) && !File.Exists(target))
+                    {
+                        var content = File.ReadAllText(sample)
+                            .Replace("database_name_here", dbName)
+                            .Replace("username_here", "root")
+                            .Replace("password_here", string.Empty)
+                            .Replace("localhost", $"127.0.0.1:{cfg.Ports.MysqlPort}");
+                        File.WriteAllText(target, content);
+                    }
+
+                    var siteUrl = $"http://localhost:{cfg.Ports.HttpPort}/{siteName}/";
+                    tracker.Complete($"WordPress {wpVersion} ready at {siteUrl}", siteUrl);
+                }
+                catch (Exception ex)
+                {
+                    tracker.Fail(ex.Message);
+                }
+            }, CancellationToken.None);
+
+            return Results.Accepted("/api/tasks/current", new
+            {
+                jobId,
+                version = wpVersion,
+                sourceUrl = wpUrl,
+                database = dbName
+            });
+        });
+
+        app.MapGet("/api/logs/{name}", (string name, StackPaths paths) =>
+        {
+            var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "php-error.log", "mysql-error.log", "nginx-error.log", "nginx-access.log", "apache-error.log"
+            };
+            if (!allowed.Contains(name))
+            {
+                return Results.BadRequest(new { error = "Unsupported log file." });
+            }
+
+            var path = Path.Combine(paths.LogsDir, name);
+            if (!File.Exists(path))
+            {
+                return Results.Ok(new { name, lines = Array.Empty<string>() });
+            }
+
+            var lines = File.ReadLines(path).TakeLast(120).ToArray();
+            return Results.Ok(new { name, lines });
+        });
+
+        app.MapPost("/api/app/shutdown", async (StackServiceManager services, IHostApplicationLifetime lifetime) =>
+        {
+            try { await services.StopAllAsync(); } catch { /* best effort */ }
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(300);
+                lifetime.StopApplication();
+            });
+            return Results.Ok(new { shuttingDown = true });
+        });
+    }
+
+    public sealed record InstallRequest(string Kind, string Version, string? Variant);
+    public sealed record UpdateConfigRequest(
+        string? WebServer,
+        string? PublicRoot,
+        string? ActivePhpVersion,
+        string? ActiveMysqlVersion,
+        string? ActiveApacheVersion,
+        string? ActiveNginxVersion,
+        int? HttpPort,
+        int? MysqlPort,
+        int? FastCgiPort);
+    public sealed record DbCreateRequest(string Name);
+    public sealed record WpInitRequest(string? SiteName);
+}

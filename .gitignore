@@ -1,0 +1,25 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+.vs/
+artifacts/
+*.pdb
+/phpfigher.exe
+/phpfigher
+/web.config
+/appsettings.json
+/appsettings.Development.json
+
+# Portable runtime directories (downloaded & runtime data)
+/runtime/
+/data/
+/logs/
+/config/
+/public/
+!src/
+
+# OS files
+.DS_Store
+Thumbs.db

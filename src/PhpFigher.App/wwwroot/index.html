@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>phpfigher — Portable PHP & MySQL Stack</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f1f5f9;
+      --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); background: #0b1120; }
+    .brand { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #1e293b; color: var(--muted); border: 1px solid var(--border); }
+    .pill.ok { color: var(--ok); border-color: #14532d; background: #052e16; }
+    .pill.err { color: var(--err); border-color: #7f1d1d; background: #450a0a; }
+    main { max-width: 1180px; margin: 24px auto; padding: 0 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card.wide { grid-column: 1 / -1; }
+    h2 { margin: 0 0 14px; font-size: 16px; color: #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+    input, select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 14px; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: #334155; color: var(--text); cursor: pointer; font-weight: 600; font-size: 13px; }
+    button:hover { filter: brightness(1.12); }
+    button.primary { background: #0284c7; border-color: #0369a1; }
+    button.success { background: #16a34a; border-color: #15803d; }
+    button.danger { background: #dc2626; border-color: #b91c1c; }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .svc { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); margin-bottom: 8px; }
+    .catalog { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; background: #0f172a; }
+    .cat-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #1e293b; font-size: 13px; }
+    pre { background: #020617; border: 1px solid var(--border); border-radius: 8px; padding: 12px; max-height: 240px; overflow: auto; font-size: 12px; color: #cbd5e1; margin: 10px 0 0; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .progress-wrap { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; height: 14px; margin: 10px 0 6px; }
+    .progress-bar { height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); width: 0%; transition: width 0.2s ease; }
+    .meta { font-size: 12px; color: var(--muted); word-break: break-all; }
+    #toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid var(--accent); padding: 12px 16px; border-radius: 10px; display: none; max-width: 440px; z-index: 99; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>phpfigher</span>
+      <span id="osBadge" class="pill">...</span>
+      <span id="vcBadge" class="pill" style="display:none"></span>
+    </div>
+    <div class="row">
+      <a id="openSiteBtn" href="#" target="_blank"><button class="primary" type="button">Open Site</button></a>
+      <button class="success" onclick="stackAction('start')">Start Stack</button>
+      <button class="danger" onclick="stackAction('stop')">Stop</button>
+      <button onclick="stackAction('restart')">Restart</button>
+      <button onclick="shutdownApp()" title="Stop all services and close control panel">Exit App</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="connBanner" class="card wide" style="display:none; border-color:var(--err); background:#450a0a;">
+      <strong>Disconnected from phpfigher backend.</strong>
+      <span class="meta" style="color:#fecaca; margin-left:8px;">Double-click <code>phpfigher.exe</code> (or <code>Start-PhpFigher.bat</code>) to start the control panel server, then this page will reconnect automatically.</span>
+    </section>
+
+    <section id="progressCard" class="card wide" style="display:none">
+      <h2>
+        <span id="taskTitle">Downloading...</span>
+        <span id="taskVersionPill" class="pill">...</span>
+      </h2>
+      <div class="meta">Source: <a id="taskSourceLink" href="#" target="_blank">-</a></div>
+      <div class="progress-wrap"><div id="taskProgressBar" class="progress-bar"></div></div>
+      <div class="row" style="justify-content:space-between; font-size:13px;">
+        <span id="taskStage">Preparing...</span>
+        <span id="taskBytes">0 MB</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Services</h2>
+      <div id="servicesList">Loading...</div>
+      <label>Public Website Folder</label>
+      <div class="row">
+        <input id="publicRootInput" />
+        <button onclick="saveConfig()">Save</button>
+      </div>
+      <div id="sitesList" style="margin-top:10px; font-size:13px; color:var(--muted);"></div>
+    </section>
+
+    <section class="card">
+      <h2>Stack & Port Settings</h2>
+      <label>Web Server</label>
+      <select id="webServerSelect">
+        <option value="Nginx">Nginx</option>
+        <option value="Apache">Apache</option>
+      </select>
+      <label>Active PHP Version</label>
+      <select id="phpSelect"></select>
+      <label>Active MySQL Version</label>
+      <select id="mysqlSelect"></select>
+      <div class="row">
+        <div style="flex:1">
+          <label>HTTP Port</label>
+          <input id="httpPortInput" type="number" />
+        </div>
+        <div style="flex:1">
+          <label>MySQL Port</label>
+          <input id="mysqlPortInput" type="number" />
+        </div>
+        <div style="flex:1">
+          <label>FastCGI Port</label>
+          <input id="fastCgiPortInput" type="number" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary" onclick="saveConfig()">Apply Configuration</button>
+        <button onclick="suggestPorts()">Auto-Fix Conflicts</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Download Official Versions</h2>
+      <div class="row">
+        <select id="catalogKind">
+          <option value="php">PHP (windows.php.net / static-php)</option>
+          <option value="mysql">MySQL (dev.mysql.com)</option>
+          <option value="nginx">Nginx (nginx.org)</option>
+          <option value="apache">Apache (apachelounge)</option>
+        </select>
+        <button onclick="loadCatalog()">Fetch List</button>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:8px">
+        <input id="archivesChk" type="checkbox" style="width:auto" /> Include older PHP archives
+      </label>
+      <div id="catalogList" class="catalog"><div class="cat-item">Click "Fetch List" to browse versions.</div></div>
+    </section>
+
+    <section class="card">
+      <h2>WordPress & Databases</h2>
+      <div id="wpInfoMeta" class="meta" style="margin-bottom:8px;">Checking latest official WordPress release...</div>
+      <label>Quick-Install WordPress into public/</label>
+      <div class="row">
+        <input id="wpSiteName" value="wordpress" placeholder="folder name e.g. mysite" />
+        <button id="wpInstallBtn" class="primary" onclick="initWordPress()">Install WordPress</button>
+      </div>
+      <label>Create MySQL Database</label>
+      <div class="row">
+        <input id="dbNameInput" placeholder="database name (e.g. myapp)" />
+        <button onclick="createDb()">Create DB</button>
+      </div>
+    </section>
+
+    <section class="card wide">
+      <h2>
+        <span>Service Logs</span>
+        <div class="row">
+          <select id="logFileSelect" style="width:auto" onchange="loadLogs()">
+            <option value="php-error.log">php-error.log</option>
+            <option value="mysql-error.log">mysql-error.log</option>
+            <option value="nginx-error.log">nginx-error.log</option>
+            <option value="apache-error.log">apache-error.log</option>
+          </select>
+          <button onclick="loadLogs()">Refresh</button>
+        </div>
+      </h2>
+      <pre id="logOutput">Select a log file...</pre>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    let currentState = null;
+    let pollTimer = null;
+
+    function notify(msg, isErr = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.borderColor = isErr ? 'var(--err)' : 'var(--accent)';
+      t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 5000);
+    }
+
+    async function api(url, opts = {}) {
+      let res;
+      try {
+        res = await fetch(url, {
+          headers: { 'Content-Type': 'application/json' },
+          ...opts
+        });
+        document.getElementById('connBanner').style.display = 'none';
+      } catch (err) {
+        document.getElementById('connBanner').style.display = 'block';
+        throw new Error('Cannot reach phpfigher backend (make sure phpfigher.exe is running).');
+      }
+      const text = await res.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status} ${res.statusText}`);
+      return data;
+    }
+
+    function formatMb(bytes) {
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    async function pollTask() {
+      try {
+        const t = await api('/api/tasks/current');
+        if (!t.jobId) return;
+
+        const card = document.getElementById('progressCard');
+        card.style.display = 'block';
+        document.getElementById('taskTitle').textContent = t.title;
+        const pill = document.getElementById('taskVersionPill');
+        pill.textContent = t.version || '-';
+        pill.className = 'pill ' + (t.error ? 'err' : (t.succeeded ? 'ok' : ''));
+
+        const link = document.getElementById('taskSourceLink');
+        link.textContent = t.sourceUrl || '-';
+        link.href = t.sourceUrl || '#';
+
+        const pct = t.percent ?? (t.isRunning ? 15 : (t.succeeded ? 100 : 0));
+        const bar = document.getElementById('taskProgressBar');
+        bar.style.width = `${pct}%`;
+        bar.style.background = t.error ? 'var(--err)' : (t.succeeded ? 'var(--ok)' : 'linear-gradient(90deg, #0284c7, #38bdf8)');
+
+        document.getElementById('taskStage').textContent = t.error ? `Error: ${t.error}` : t.stage;
+        document.getElementById('taskBytes').textContent = t.totalBytes
+          ? `${formatMb(t.bytesReceived)} / ${formatMb(t.totalBytes)} (${pct}%)`
+          : (t.bytesReceived > 0 ? formatMb(t.bytesReceived) : '');
+
+        if (!t.isRunning) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          if (t.error) notify(t.error, true);
+          else notify(t.stage);
+          await refreshState();
+        }
+      } catch (e) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTask();
+      pollTimer = setInterval(pollTask, 300);
+    }
+
+    let configInputsInitialized = false;
+
+    async function refreshState(syncFormInputs = true) {
+      const s = await api('/api/state');
+      currentState = s;
+      document.getElementById('osBadge').textContent = `${s.os} (${s.arch})`;
+      const vc = document.getElementById('vcBadge');
+      if (s.os === 'Windows' && !s.vcRedistOk) {
+        vc.style.display = 'inline-block';
+        vc.className = 'pill err';
+        vc.textContent = 'Missing VC++ Redistributable';
+      } else {
+        vc.style.display = 'none';
+      }
+
+      document.getElementById('openSiteBtn').href = `http://localhost:${s.config.ports.httpPort}/`;
+      if (syncFormInputs || !configInputsInitialized) {
+        document.getElementById('publicRootInput').value = s.config.publicRoot;
+        document.getElementById('webServerSelect').value = s.config.webServer;
+        document.getElementById('httpPortInput').value = s.config.ports.httpPort;
+        document.getElementById('mysqlPortInput').value = s.config.ports.mysqlPort;
+        document.getElementById('fastCgiPortInput').value = s.config.ports.fastCgiPort;
+        fillSelect('phpSelect', s.installed.filter(r => r.kind === 'Php'), s.config.activePhpVersion);
+        fillSelect('mysqlSelect', s.installed.filter(r => r.kind === 'Mysql'), s.config.activeMysqlVersion);
+        configInputsInitialized = true;
+      }
+
+      document.getElementById('servicesList').innerHTML = s.services.map(svc => {
+        const isModPhp = svc.name === 'PHP (mod_php)';
+        const svcKey = encodeURIComponent(svc.name);
+        const controls = isModPhp
+          ? `<span class="pill">via Apache</span>`
+          : (svc.isRunning
+              ? `<button onclick="serviceAction('${svcKey}','restart')" style="padding:5px 10px;font-size:12px;">Restart</button>
+                 <button class="danger" onclick="serviceAction('${svcKey}','stop')" style="padding:5px 10px;font-size:12px;">Stop</button>`
+              : `<button class="success" onclick="serviceAction('${svcKey}','start')" style="padding:5px 10px;font-size:12px;">Start</button>`);
+        return `
+        <div class="svc">
+          <div>
+            <strong>${svc.name}</strong> <span class="pill">${svc.version || 'not installed'}</span>
+            <div style="font-size:12px;color:var(--muted)">Port ${svc.port ?? '-'} ${svc.processId ? '• PID ' + svc.processId : ''}</div>
+          </div>
+          <div class="row">
+            <span class="pill ${svc.isRunning ? 'ok' : ''}">${svc.isRunning ? 'RUNNING' : 'STOPPED'}</span>
+            ${controls}
+          </div>
+        </div>
+      `;
+      }).join('');
+
+      const sitesHtml = s.sites.length
+        ? 'Sites in public/: ' + s.sites.map(site => `<a href="http://localhost:${s.config.ports.httpPort}/${site}/" target="_blank">/${site}/</a>`).join(' · ')
+        : `Public path: ${s.publicDir}`;
+      document.getElementById('sitesList').innerHTML = sitesHtml;
+    }
+
+    async function loadWordPressInfo() {
+      try {
+        const info = await api('/api/wordpress/info');
+        document.getElementById('wpInfoMeta').innerHTML =
+          `Latest official release: <strong>WordPress ${info.version}</strong> — Source: <a href="${info.downloadUrl}" target="_blank">${info.downloadUrl}</a>`;
+      } catch {
+        document.getElementById('wpInfoMeta').textContent = 'Source: https://wordpress.org/latest.zip';
+      }
+    }
+
+    function fillSelect(id, items, active) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = items.length
+        ? items.map(i => {
+            const k = i.variant ? `${i.version}-${i.variant}` : i.version;
+            return `<option value="${k}" ${k === active ? 'selected' : ''}>${k}</option>`;
+          }).join('')
+        : '<option value="">None installed</option>';
+    }
+
+    async function saveConfig() {
+      try {
+        await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({
+            webServer: document.getElementById('webServerSelect').value,
+            publicRoot: document.getElementById('publicRootInput').value,
+            activePhpVersion: document.getElementById('phpSelect').value || null,
+            activeMysqlVersion: document.getElementById('mysqlSelect').value || null,
+            httpPort: Number(document.getElementById('httpPortInput').value),
+            mysqlPort: Number(document.getElementById('mysqlPortInput').value),
+            fastCgiPort: Number(document.getElementById('fastCgiPortInput').value)
+          })
+        });
+        notify('Configuration saved. Restart stack to apply.');
+        await refreshState();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function suggestPorts() {
+      if (!currentState) return;
+      if (!currentState.portStatus.httpAvailable) {
+        const res = await api(`/api/ports/suggest/${currentState.config.ports.httpPort + 1}`);
+        document.getElementById('httpPortInput').value = res.suggested;
+      }
+      if (!currentState.portStatus.mysqlAvailable) {
+        const res = await api(`/api/ports/suggest/${currentState.config.ports.mysqlPort + 1}`);
+        document.getElementById('mysqlPortInput').value = res.suggested;
+      }
+      notify('Suggested free ports filled in. Click Apply Configuration.');
+    }
+
+    async function serviceAction(encodedName, action) {
+      const name = decodeURIComponent(encodedName);
+      try {
+        notify(`${action.toUpperCase()} ${name}...`);
+        await api(`/api/service/${encodedName}/${action}`, { method: 'POST' });
+        notify(`${name} ${action} completed.`);
+        await refreshState();
+      } catch (e) { notify(e.message, true); await refreshState(); }
+    }
+
+    async function stackAction(action) {
+      try {
+        notify(`${action.toUpperCase()} in progress...`);
+        await api(`/api/stack/${action}`, { method: 'POST' });
+        notify(`Stack ${action} completed.`);
+        await refreshState();
+      } catch (e) { notify(e.message, true); await refreshState(); }
+    }
+
+    async function loadCatalog() {
+      const kind = document.getElementById('catalogKind').value;
+      const arch = document.getElementById('archivesChk').checked;
+      const list = document.getElementById('catalogList');
+      list.innerHTML = '<div class="cat-item">Loading official versions...</div>';
+      try {
+        const items = await api(`/api/catalog/${kind}?archives=${arch}`);
+        list.innerHTML = items.map(r => `
+          <div class="cat-item">
+            <span><strong>${r.version}</strong> <span class="pill">${r.variant}</span> ${r.isLts ? '<span class="pill ok">LTS</span>' : ''}</span>
+            <button onclick="installPkg('${kind}','${r.version}','${r.variant}')">Install</button>
+          </div>
+        `).join('') || '<div class="cat-item">No packages found for this OS.</div>';
+      } catch (e) {
+        list.innerHTML = `<div class="cat-item">${e.message}</div>`;
+      }
+    }
+
+    async function installPkg(kind, version, variant) {
+      try {
+        const res = await api('/api/install', { method: 'POST', body: JSON.stringify({ kind, version, variant }) });
+        notify(`Downloading ${kind} ${res.version}...`);
+        startPolling();
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function initWordPress() {
+      const siteName = document.getElementById('wpSiteName').value || 'wordpress';
+      try {
+        const res = await api('/api/wordpress/init', { method: 'POST', body: JSON.stringify({ siteName }) });
+        notify(`Downloading WordPress ${res.version} from ${res.sourceUrl}...`);
+        startPolling();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function createDb() {
+      const name = document.getElementById('dbNameInput').value;
+      try {
+        notify(`Creating database '${name}'...`);
+        const res = await api('/api/db/create', { method: 'POST', body: JSON.stringify({ name }) });
+        notify(`Database '${res.database}' created.`);
+        await refreshState();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function loadLogs() {
+      const name = document.getElementById('logFileSelect').value;
+      const data = await api(`/api/logs/${name}`);
+      document.getElementById('logOutput').textContent = data.lines.length ? data.lines.join('\n') : '(log empty)';
+    }
+
+    async function shutdownApp() {
+      try {
+        await api('/api/app/shutdown', { method: 'POST' });
+        document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#94a3b8;font-family:system-ui"><h2>phpfigher stopped</h2><p>All services were stopped cleanly. You may close this tab.</p></div>';
+      } catch (e) { notify(e.message, true); }
+    }
+
+    refreshState(true).then(() => { loadLogs(); loadWordPressInfo(); pollTask(); });
+    setInterval(() => { refreshState(false).catch(() => {}); }, 4000);
+  </script>
+</body>
+</html>
