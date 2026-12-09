@@ -10,6 +10,9 @@ Free, open-source, **portable** cross-platform alternative to XAMPP, Laragon, an
 - **Conflict-Free Configurable Ports:** Easily change HTTP, MySQL, and FastCGI ports with built-in port conflict checks.
 - **Web Control Panel + CLI:** Built-in local Web UI plus full CLI commands.
 
+## Documentation
+Open [docs/index.html](docs/index.html) in any browser for the full visual HTML guide with screenshots, dashboard walkthrough, and CLI reference.
+
 ## Quick Start
 
 ### Run the Control Panel

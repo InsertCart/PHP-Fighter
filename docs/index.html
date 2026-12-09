@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PHP-Fighter Documentation</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 24px 20px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 18px;
+      margin-bottom: 6px;
+    }
+    .badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 22px;
+    }
+    nav a {
+      display: block;
+      padding: 7px 10px;
+      margin-bottom: 4px;
+      border-radius: 8px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    nav a:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    main {
+      max-width: 920px;
+      padding: 36px 40px 80px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 32px;
+      line-height: 1.2;
+    }
+    h2 {
+      margin: 42px 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      font-size: 22px;
+    }
+    h3 {
+      margin: 24px 0 8px;
+      font-size: 17px;
+    }
+    p { margin: 0 0 14px; color: var(--muted); }
+    ul, ol { margin: 0 0 16px; padding-left: 22px; color: var(--muted); }
+    li { margin-bottom: 6px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #0f172a;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      margin: 10px 0 18px;
+    }
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 16px 0 22px;
+    }
+    .shot {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin: 14px 0 24px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .shot img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .shot figcaption {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 8px;
+      text-align: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 12px 0 22px;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--code-bg);
+      font-weight: 700;
+      color: var(--text);
+    }
+    tr:last-child td { border-bottom: none; }
+    .note {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 14px 0 18px;
+      font-size: 14px;
+      color: #1e3a8a;
+    }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 24px 18px 60px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand"><span class="badge">PF</span> PHP-Fighter</div>
+      <div class="subtitle">Portable PHP &amp; MySQL Local Stack</div>
+      <nav>
+        <a href="#overview">1. Introduction</a>
+        <a href="#quickstart">2. Quick Start</a>
+        <a href="#folder-layout">3. Portable Folder Layout</a>
+        <a href="#dashboard">4. Dashboard Walkthrough</a>
+        <a href="#tab-overview">— Overview Tab</a>
+        <a href="#tab-versions">— Versions &amp; Ports Tab</a>
+        <a href="#tab-databases">— Databases &amp; WordPress</a>
+        <a href="#tab-logs">— Logs Tab</a>
+        <a href="#cli">5. CLI Command Reference</a>
+        <a href="#cross-platform">6. Cross-Platform &amp; Build</a>
+      </nav>
+    </aside>
+
+    <main>
+      <section id="overview">
+        <h1>PHP-Fighter Documentation</h1>
+        <p>
+          <strong>PHP-Fighter</strong> is a free, open-source, portable local development stack for
+          <strong>Windows, macOS, and Linux</strong>. It lets you install and switch between multiple
+          official <strong>PHP</strong> and <strong>MySQL</strong> versions, choose between <strong>Apache</strong>
+          and <strong>Nginx</strong>, customize ports to prevent conflicts, and run PHP projects or
+          WordPress cleanly from a dedicated <code>public/</code> folder without touching global system settings.
+        </p>
+        <div class="card">
+          <strong>Key Highlights</strong>
+          <ul>
+            <li><strong>Apache &amp; Nginx:</strong> Switch between Apache (<code>mod_php</code> / <code>mod_proxy_fcgi</code>) and Nginx (FastCGI / <code>php-fpm</code>).</li>
+            <li><strong>Official Downloads:</strong> Install PHP directly from <code>windows.php.net</code> (or portable static PHP on macOS/Linux) and MySQL directly from <code>dev.mysql.com</code>.</li>
+            <li><strong>Conflict-Free Ports:</strong> Change HTTP, MySQL, and FastCGI ports with built-in port conflict checks.</li>
+            <li><strong>WordPress &amp; phpMyAdmin Ready:</strong> One-click WordPress installation into <code>public/</code> and built-in phpMyAdmin at <code>/phpmyadmin/</code>.</li>
+            <li><strong>Portable &amp; Isolated:</strong> Keeps runtimes, databases, configs, and logs inside a single self-contained folder.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="quickstart">
+        <h2>2. Quick Start</h2>
+        <h3>Launch the Web Control Panel</h3>
+        <ul>
+          <li><strong>Windows:</strong> Double-click <code>phpfigher.exe</code> or <code>Start-PhpFigher.bat</code>.</li>
+          <li><strong>macOS:</strong> Double-click <code>Start-PhpFigher.command</code>.</li>
+          <li><strong>Linux:</strong> Run <code>./start-phpfigher.sh</code>.</li>
+        </ul>
+        <p>The control panel automatically opens in your default browser at <code>http://127.0.0.1:9876/</code>.</p>
+
+        <h3>Run Directly from Source (.NET 8 SDK)</h3>
+        <pre><code>dotnet run --project src/PhpFigher.App</code></pre>
+      </section>
+
+      <section id="folder-layout">
+        <h2>3. Portable Folder Layout</h2>
+        <p>Everything stays inside your PHP-Fighter folder so it can run alongside XAMPP, WAMP, or system installs without interference:</p>
+        <table>
+          <thead>
+            <tr><th>Folder / File</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>runtime/</code></td><td>Downloaded versioned binaries for <code>php/</code>, <code>mysql/</code>, <code>apache/</code>, <code>nginx/</code>, and <code>phpmyadmin/</code>.</td></tr>
+            <tr><td><code>data/mysql/&lt;version&gt;/</code></td><td>Persistent MySQL database storage—kept separate from <code>runtime/</code> so upgrading binaries preserves your data.</td></tr>
+            <tr><td><code>config/</code></td><td><code>stack.json</code> plus generated <code>php.ini</code>, <code>my.ini</code>, <code>nginx.conf</code>, and <code>httpd.conf</code>.</td></tr>
+            <tr><td><code>logs/</code></td><td>Service logs (<code>php-error.log</code>, <code>mysql-error.log</code>, <code>nginx-error.log</code>, <code>apache-error.log</code>) and PID files.</td></tr>
+            <tr><td><code>public/</code></td><td>Your website document root (customizable). Place PHP projects or WordPress folders here.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="dashboard">
+        <h2>4. Dashboard Walkthrough</h2>
+        <p>
+          The header at the top of <code>http://127.0.0.1:9876/</code> gives you instant access to
+          <strong>Start All</strong>, <strong>Stop All</strong>, <strong>Open Site</strong>,
+          <strong>phpMyAdmin</strong> (once installed), and <strong>Exit</strong> (which stops running stack services and closes the panel).
+          When downloading PHP, MySQL, WordPress, or phpMyAdmin, a live progress banner appears automatically above the tabs showing the version, source URL, and download progress.
+        </p>
+
+        <h3 id="tab-overview">Overview Tab</h3>
+        <p>
+          Manage individual services (<strong>Apache</strong> or <strong>Nginx</strong>, <strong>MySQL</strong>, and <strong>PHP</strong>)
+          with per-service <strong>Start</strong>, <strong>Restart</strong>, and <strong>Stop</strong> buttons.
+          On the right, inspect or change your <code>public/</code> folder path and open any detected project folder with one click.
+        </p>
+        <figure class="shot">
+          <img src="screenshots/01-overview.png" alt="PHP-Fighter Overview tab" />
+          <figcaption>Overview tab showing running services, ports, PIDs, and detected projects in <code>public/</code>.</figcaption>
+        </figure>
+
+        <h3 id="tab-versions">Versions &amp; Ports Tab</h3>
+        <p>
+          Switch between <strong>Nginx</strong> and <strong>Apache</strong>, choose your active <strong>PHP</strong> and
+          <strong>MySQL</strong> versions, and customize <strong>HTTP</strong> (default <code>8080</code>),
+          <strong>MySQL</strong> (default <code>3307</code>), and <strong>FastCGI</strong> (default <code>9000</code>) ports.
+          Use <strong>Auto-Fix Conflicts</strong> if another application is already using a port.
+          On the right, browse and install official releases (including older PHP archives).
+        </p>
+        <figure class="shot">
+          <img src="screenshots/02-versions-ports.png" alt="PHP-Fighter Versions and Ports tab" />
+          <figcaption>Versions &amp; Ports tab with the official PHP release list loaded.</figcaption>
+        </figure>
+
+        <h3 id="tab-databases">Databases &amp; WordPress Tab</h3>
+        <p>
+          Create, inspect, and drop MySQL databases; set or clear the MySQL <code>root</code> password; create scoped
+          database users (<code>user@host</code>); install the latest official <strong>WordPress</strong> release directly into
+          <code>public/</code> with an auto-configured database and <code>wp-config.php</code>; and install or launch <strong>phpMyAdmin</strong>
+          at <code>http://localhost:&lt;httpPort&gt;/phpmyadmin/</code>.
+        </p>
+        <figure class="shot">
+          <img src="screenshots/03-databases-wordpress.png" alt="PHP-Fighter Databases and WordPress tab" />
+          <figcaption>Databases &amp; WordPress tab with MySQL databases, user/password controls, WordPress quick install, and phpMyAdmin.</figcaption>
+        </figure>
+
+        <h3 id="tab-logs">Logs Tab</h3>
+        <p>
+          View the latest lines from <code>php-error.log</code>, <code>mysql-error.log</code>, <code>nginx-error.log</code>,
+          and <code>apache-error.log</code> directly inside the browser.
+        </p>
+        <figure class="shot">
+          <img src="screenshots/04-logs.png" alt="PHP-Fighter Logs tab" />
+          <figcaption>Logs tab displaying service error logs.</figcaption>
+        </figure>
+      </section>
+
+      <section id="cli">
+        <h2>5. CLI Command Reference</h2>
+        <p>Every action in the dashboard is also available from the terminal:</p>
+        <table>
+          <thead>
+            <tr><th>Command</th><th>Description</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>phpfigher</code> or <code>phpfigher ui [--port 9876]</code></td><td>Start the web control panel and open it in your browser.</td></tr>
+            <tr><td><code>phpfigher list-remote &lt;php|mysql|nginx|apache&gt; [--archives]</code></td><td>List available official releases from upstream sources.</td></tr>
+            <tr><td><code>phpfigher install &lt;kind&gt; [version] [--variant ts|nts|fpm]</code></td><td>Download, verify, extract, and activate a runtime version.</td></tr>
+            <tr><td><code>phpfigher list</code></td><td>Show active settings, ports, and all installed runtimes.</td></tr>
+            <tr><td><code>phpfigher use &lt;apache|nginx&gt;</code></td><td>Switch the active web server.</td></tr>
+            <tr><td><code>phpfigher use &lt;php|mysql|apache|nginx&gt; &lt;version&gt;</code></td><td>Switch the active version for a specific runtime.</td></tr>
+            <tr><td><code>phpfigher port &lt;http|mysql|fastcgi|dashboard&gt; &lt;port&gt;</code></td><td>Change a service port to prevent conflicts.</td></tr>
+            <tr><td><code>phpfigher public [path]</code></td><td>Print or update the <code>public/</code> document root folder.</td></tr>
+            <tr><td><code>phpfigher start [service]</code> / <code>stop [service]</code> / <code>restart [service]</code></td><td>Start, stop, or restart all services or a single service (<code>apache</code>, <code>nginx</code>, <code>mysql</code>, <code>php</code>).</td></tr>
+            <tr><td><code>phpfigher status</code></td><td>Show running status, PIDs, ports, and versions.</td></tr>
+            <tr><td><code>phpfigher db list | create &lt;name&gt; | password &lt;pass&gt; | sql "&lt;query&gt;"</code></td><td>List/create MySQL databases, update root password, or run SQL.</td></tr>
+            <tr><td><code>phpfigher wordpress init [folderName]</code></td><td>Download latest WordPress into <code>public/&lt;folderName&gt;</code>, create its database, and write <code>wp-config.php</code>.</td></tr>
+            <tr><td><code>phpfigher phpmyadmin install</code></td><td>Download and configure phpMyAdmin at <code>/phpmyadmin/</code>.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="cross-platform">
+        <h2>6. Cross-Platform Notes &amp; Building Portable Binaries</h2>
+        <div class="note">
+          <strong>Windows Prerequisite:</strong> Official Windows PHP and Apache builds require the
+          <strong>Microsoft Visual C++ Redistributable (x64)</strong>. The dashboard header shows a warning badge if <code>vcruntime140.dll</code> is missing.
+        </div>
+        <div class="note">
+          <strong>macOS &amp; Linux Web Servers:</strong> PHP (<code>dl.static-php.dev</code>) and MySQL (<code>cdn.mysql.com</code>)
+          download directly. If no portable Nginx/Apache archive is present in <code>runtime/</code>, PHP-Fighter automatically uses
+          system-installed <code>nginx</code> or <code>httpd</code>/<code>apache2</code>.
+        </div>
+        <h3>Build Single-File Portable Releases</h3>
+        <pre><code>dotnet publish src/PhpFigher.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o artifacts/win-x64
+dotnet publish src/PhpFigher.App -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/osx-arm64
+dotnet publish src/PhpFigher.App -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o artifacts/linux-x64</code></pre>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
