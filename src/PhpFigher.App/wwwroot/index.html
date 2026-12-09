@@ -3,67 +3,302 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>phpfigher — Portable PHP & MySQL Stack</title>
+  <title>PHP-Fighter — Local PHP & MySQL Stack</title>
   <style>
     :root {
-      --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f1f5f9;
-      --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
-    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); background: #0b1120; }
-    .brand { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-    .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #1e293b; color: var(--muted); border: 1px solid var(--border); }
-    .pill.ok { color: var(--ok); border-color: #14532d; background: #052e16; }
-    .pill.err { color: var(--err); border-color: #7f1d1d; background: #450a0a; }
-    main { max-width: 1180px; margin: 24px auto; padding: 0 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-    .card.wide { grid-column: 1 / -1; }
-    h2 { margin: 0 0 14px; font-size: 16px; color: #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
-    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
-    input, select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 14px; }
-    .row { display: flex; gap: 8px; align-items: center; }
-    button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: #334155; color: var(--text); cursor: pointer; font-weight: 600; font-size: 13px; }
-    button:hover { filter: brightness(1.12); }
-    button.primary { background: #0284c7; border-color: #0369a1; }
-    button.success { background: #16a34a; border-color: #15803d; }
-    button.danger { background: #dc2626; border-color: #b91c1c; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      font-size: 19px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+    }
+    .logo-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .tabs {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 12px 14px;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); filter: none; }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .container {
+      max-width: 1040px;
+      margin: 22px auto;
+      padding: 0 20px 40px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .grid .card { margin-bottom: 0; }
+    h2 {
+      margin: 0 0 14px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 12px 0 5px;
+    }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .nowrap { flex-wrap: nowrap; }
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    button:hover { background: var(--surface-soft); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    button.primary:hover { background: #1d4ed8; }
+    button.success { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    button.success:hover { background: #15803d; }
+    button.danger { background: #ffffff; border-color: #fecaca; color: var(--err); }
+    button.danger:hover { background: #fef2f2; }
+    button.sm { padding: 5px 10px; font-size: 12px; }
     button:disabled { opacity: 0.55; cursor: wait; }
-    .svc { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); margin-bottom: 8px; }
-    .catalog { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; background: #0f172a; }
-    .cat-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #1e293b; font-size: 13px; }
-    pre { background: #020617; border: 1px solid var(--border); border-radius: 8px; padding: 12px; max-height: 240px; overflow: auto; font-size: 12px; color: #cbd5e1; margin: 10px 0 0; }
+    .pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid var(--border);
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-bg); border-color: #bbf7d0; }
+    .pill.err { color: var(--err); background: var(--err-bg); border-color: #fecaca; }
+    .svc {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .svc:last-child { margin-bottom: 0; }
+    .svc-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .list-box {
+      max-height: 230px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 10px;
+      background: var(--surface);
+    }
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .list-item:last-child { border-bottom: none; }
+    .site-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .site-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #bfdbfe;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .site-chip:hover { background: #dbeafe; text-decoration: none; }
+    pre {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      max-height: 360px;
+      overflow: auto;
+      font-size: 12px;
+      color: #1e293b;
+      margin: 0;
+    }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .progress-wrap { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; height: 14px; margin: 10px 0 6px; }
-    .progress-bar { height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); width: 0%; transition: width 0.2s ease; }
-    .meta { font-size: 12px; color: var(--muted); word-break: break-all; }
-    #toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid var(--accent); padding: 12px 16px; border-radius: 10px; display: none; max-width: 440px; z-index: 99; }
+    .meta { font-size: 12px; color: var(--muted); word-break: break-word; }
+    .progress-wrap {
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      height: 10px;
+      margin: 10px 0 6px;
+    }
+    .progress-bar {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.2s ease;
+    }
+    .banner-err {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      display: none;
+    }
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--accent);
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+      padding: 12px 16px;
+      border-radius: 10px;
+      display: none;
+      max-width: 420px;
+      font-size: 13px;
+      z-index: 99;
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <span>phpfigher</span>
+      <span class="logo-dot">PF</span>
+      <span>PHP-Fighter</span>
       <span id="osBadge" class="pill">...</span>
-      <span id="vcBadge" class="pill" style="display:none"></span>
+      <span id="vcBadge" class="pill err" style="display:none"></span>
     </div>
     <div class="row">
+      <button class="success" onclick="stackAction('start')">Start All</button>
+      <button class="danger" onclick="stackAction('stop')">Stop All</button>
       <a id="openSiteBtn" href="#" target="_blank"><button class="primary" type="button">Open Site</button></a>
-      <button class="success" onclick="stackAction('start')">Start Stack</button>
-      <button class="danger" onclick="stackAction('stop')">Stop</button>
-      <button onclick="stackAction('restart')">Restart</button>
-      <button onclick="shutdownApp()" title="Stop all services and close control panel">Exit App</button>
+      <a id="headerPmaBtn" href="#" target="_blank" style="display:none"><button type="button">phpMyAdmin</button></a>
+      <button onclick="shutdownApp()" title="Stop all services and close control panel">Exit</button>
     </div>
   </header>
 
-  <main>
-    <section id="connBanner" class="card wide" style="display:none; border-color:var(--err); background:#450a0a;">
-      <strong>Disconnected from phpfigher backend.</strong>
-      <span class="meta" style="color:#fecaca; margin-left:8px;">Double-click <code>phpfigher.exe</code> (or <code>Start-PhpFigher.bat</code>) to start the control panel server, then this page will reconnect automatically.</span>
-    </section>
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab('overview', this)">Overview</button>
+    <button class="tab-btn" onclick="switchTab('versions', this)">Versions &amp; Ports</button>
+    <button class="tab-btn" onclick="switchTab('databases', this)">Databases &amp; WordPress</button>
+    <button class="tab-btn" onclick="switchTab('logs', this)">Logs</button>
+  </nav>
 
-    <section id="progressCard" class="card wide" style="display:none">
+  <div class="container">
+    <div id="connBanner" class="banner-err">
+      <strong>Disconnected from PHP-Fighter backend.</strong>
+      Double-click <code>phpfigher.exe</code> (or <code>Start-PhpFigher.bat</code>) to start the control panel; this page will reconnect automatically.
+    </div>
+
+    <section id="progressCard" class="card" style="display:none">
       <h2>
         <span id="taskTitle">Downloading...</span>
         <span id="taskVersionPill" class="pill">...</span>
@@ -72,160 +307,201 @@
       <div class="progress-wrap"><div id="taskProgressBar" class="progress-bar"></div></div>
       <div class="row" style="justify-content:space-between; font-size:13px;">
         <span id="taskStage">Preparing...</span>
-        <span id="taskBytes">0 MB</span>
+        <span id="taskBytes" class="meta">0 MB</span>
       </div>
     </section>
 
-    <section class="card">
-      <h2>Services</h2>
-      <div id="servicesList">Loading...</div>
-      <label>Public Website Folder</label>
-      <div class="row">
-        <input id="publicRootInput" />
-        <button onclick="saveConfig()">Save</button>
-      </div>
-      <div id="sitesList" style="margin-top:10px; font-size:13px; color:var(--muted);"></div>
-    </section>
+    <!-- TAB 1: OVERVIEW -->
+    <div id="tab-overview" class="tab-panel active">
+      <div class="grid">
+        <section class="card">
+          <h2>Services</h2>
+          <div id="servicesList">Loading...</div>
+        </section>
 
-    <section class="card">
-      <h2>Stack & Port Settings</h2>
-      <label>Web Server</label>
-      <select id="webServerSelect">
-        <option value="Nginx">Nginx</option>
-        <option value="Apache">Apache</option>
-      </select>
-      <label>Active PHP Version</label>
-      <select id="phpSelect"></select>
-      <label>Active MySQL Version</label>
-      <select id="mysqlSelect"></select>
-      <div class="row">
-        <div style="flex:1">
-          <label>HTTP Port</label>
-          <input id="httpPortInput" type="number" />
-        </div>
-        <div style="flex:1">
-          <label>MySQL Port</label>
-          <input id="mysqlPortInput" type="number" />
-        </div>
-        <div style="flex:1">
-          <label>FastCGI Port</label>
-          <input id="fastCgiPortInput" type="number" />
-        </div>
+        <section class="card">
+          <h2>Website Folder (<code>public</code>)</h2>
+          <div class="meta" id="publicFullPath">Loading path...</div>
+          <label>Folder Path (relative or full path)</label>
+          <div class="row nowrap">
+            <input id="publicRootInput" />
+            <button onclick="saveConfig()">Save</button>
+          </div>
+          <label>Projects Detected</label>
+          <div id="sitesList" class="site-chips"></div>
+        </section>
       </div>
-      <div class="row" style="margin-top:14px">
-        <button class="primary" onclick="saveConfig()">Apply Configuration</button>
-        <button onclick="suggestPorts()">Auto-Fix Conflicts</button>
-      </div>
-    </section>
+    </div>
 
-    <section class="card">
-      <h2>Download Official Versions</h2>
-      <div class="row">
-        <select id="catalogKind">
-          <option value="php">PHP (windows.php.net / static-php)</option>
-          <option value="mysql">MySQL (dev.mysql.com)</option>
-          <option value="nginx">Nginx (nginx.org)</option>
-          <option value="apache">Apache (apachelounge)</option>
-        </select>
-        <button onclick="loadCatalog()">Fetch List</button>
-      </div>
-      <label style="display:flex;align-items:center;gap:6px;margin-top:8px">
-        <input id="archivesChk" type="checkbox" style="width:auto" /> Include older PHP archives
-      </label>
-      <div id="catalogList" class="catalog"><div class="cat-item">Click "Fetch List" to browse versions.</div></div>
-    </section>
-
-    <section class="card">
-      <h2>WordPress & phpMyAdmin</h2>
-      <div id="wpInfoMeta" class="meta" style="margin-bottom:8px;">Checking latest official WordPress release...</div>
-      <label>Quick-Install WordPress into public/</label>
-      <div class="row">
-        <input id="wpSiteName" value="wordpress" placeholder="folder name e.g. mysite" />
-        <button id="wpInstallBtn" class="primary" onclick="initWordPress()">Install WordPress</button>
-      </div>
-      <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
-      <div class="row" style="justify-content:space-between;">
-        <div>
-          <strong>phpMyAdmin</strong> <span id="pmaStatusPill" class="pill">Checking...</span>
-          <div id="pmaMeta" class="meta" style="margin-top:4px;">Manage tables, SQL, imports & users visually</div>
-        </div>
-        <div class="row">
-          <button id="pmaInstallBtn" onclick="installPhpMyAdmin()">Install</button>
-          <a id="pmaOpenBtn" href="#" target="_blank" style="display:none"><button class="primary" type="button">Open</button></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>
-        <span>MySQL Databases</span>
-        <button onclick="loadDatabases()" style="padding:5px 10px;font-size:12px;">Refresh</button>
-      </h2>
-      <div class="row">
-        <input id="dbNameInput" placeholder="new database name (e.g. myapp)" />
-        <button class="primary" onclick="createDb()">Create DB</button>
-      </div>
-      <div id="dbList" class="catalog" style="max-height:190px;">
-        <div class="cat-item">Click "Refresh" (or create a DB) to view databases.</div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>
-        <span>MySQL Access & Passwords</span>
-        <span id="mysqlPassPill" class="pill">root: empty</span>
-      </h2>
-      <label>Set / Change MySQL <code>root</code> Password (leave blank for empty password)</label>
-      <div class="row">
-        <input id="rootPassInput" type="password" placeholder="new root password" />
-        <button onclick="setRootPassword()">Update Root</button>
-      </div>
-      <label>Create User & Grant Access</label>
-      <div class="row">
-        <input id="dbUserInput" placeholder="username" style="flex:1" />
-        <input id="dbHostInput" value="127.0.0.1" placeholder="host (127.0.0.1 / %)" style="flex:1" />
-      </div>
-      <div class="row" style="margin-top:6px">
-        <input id="dbUserPassInput" type="password" placeholder="password" style="flex:1" />
-        <select id="dbUserTargetDb" style="flex:1">
-          <option value="*">* (All databases)</option>
-        </select>
-        <button class="primary" onclick="createDbUser()">Grant</button>
-      </div>
-      <div id="dbUsersList" class="catalog" style="max-height:130px;">
-        <div class="cat-item">Users load when MySQL is running.</div>
-      </div>
-    </section>
-
-    <section class="card wide">
-      <h2>
-        <span>Service Logs</span>
-        <div class="row">
-          <select id="logFileSelect" style="width:auto" onchange="loadLogs()">
-            <option value="php-error.log">php-error.log</option>
-            <option value="mysql-error.log">mysql-error.log</option>
-            <option value="nginx-error.log">nginx-error.log</option>
-            <option value="apache-error.log">apache-error.log</option>
+    <!-- TAB 2: VERSIONS & PORTS -->
+    <div id="tab-versions" class="tab-panel">
+      <div class="grid">
+        <section class="card">
+          <h2>Server, Versions &amp; Ports</h2>
+          <label>Web Server</label>
+          <select id="webServerSelect">
+            <option value="Nginx">Nginx</option>
+            <option value="Apache">Apache</option>
           </select>
-          <button onclick="loadLogs()">Refresh</button>
-        </div>
-      </h2>
-      <pre id="logOutput">Select a log file...</pre>
-    </section>
-  </main>
+          <label>Active PHP Version</label>
+          <select id="phpSelect"></select>
+          <label>Active MySQL Version</label>
+          <select id="mysqlSelect"></select>
+          <div class="row nowrap" style="margin-top:4px;">
+            <div style="flex:1">
+              <label>HTTP Port</label>
+              <input id="httpPortInput" type="number" />
+            </div>
+            <div style="flex:1">
+              <label>MySQL Port</label>
+              <input id="mysqlPortInput" type="number" />
+            </div>
+            <div style="flex:1">
+              <label>FastCGI Port</label>
+              <input id="fastCgiPortInput" type="number" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:16px">
+            <button class="primary" onclick="saveConfig()">Apply Configuration</button>
+            <button onclick="suggestPorts()">Auto-Fix Conflicts</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Download Official Versions</h2>
+          <div class="row nowrap">
+            <select id="catalogKind">
+              <option value="php">PHP (windows.php.net / static-php)</option>
+              <option value="mysql">MySQL (dev.mysql.com)</option>
+              <option value="nginx">Nginx (nginx.org)</option>
+              <option value="apache">Apache (apachelounge)</option>
+            </select>
+            <button class="primary" onclick="loadCatalog()">Fetch List</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-weight:500;">
+            <input id="archivesChk" type="checkbox" style="width:auto" /> Include older PHP archives
+          </label>
+          <div id="catalogList" class="list-box">
+            <div class="list-item"><span class="meta">Click "Fetch List" to browse official versions.</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- TAB 3: DATABASES & WORDPRESS -->
+    <div id="tab-databases" class="tab-panel">
+      <div class="grid">
+        <section class="card">
+          <h2>
+            <span>MySQL Databases</span>
+            <button class="sm" onclick="loadDatabases()">Refresh</button>
+          </h2>
+          <div class="row nowrap">
+            <input id="dbNameInput" placeholder="new database name (e.g. myapp)" />
+            <button class="primary" onclick="createDb()">Create DB</button>
+          </div>
+          <div id="dbList" class="list-box">
+            <div class="list-item"><span class="meta">Click "Refresh" to view databases.</span></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>
+            <span>MySQL Access &amp; Passwords</span>
+            <span id="mysqlPassPill" class="pill">root: empty</span>
+          </h2>
+          <label>Set / Change <code>root</code> Password (blank = empty)</label>
+          <div class="row nowrap">
+            <input id="rootPassInput" type="password" placeholder="new root password" />
+            <button onclick="setRootPassword()">Update</button>
+          </div>
+          <label>Create User &amp; Grant Database Access</label>
+          <div class="row nowrap">
+            <input id="dbUserInput" placeholder="username" />
+            <input id="dbHostInput" value="127.0.0.1" placeholder="host" />
+          </div>
+          <div class="row nowrap" style="margin-top:8px">
+            <input id="dbUserPassInput" type="password" placeholder="password" />
+            <select id="dbUserTargetDb">
+              <option value="*">* (All databases)</option>
+            </select>
+            <button class="primary" onclick="createDbUser()">Grant</button>
+          </div>
+          <div id="dbUsersList" class="list-box" style="max-height:140px;">
+            <div class="list-item"><span class="meta">Users load when MySQL is running.</span></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>WordPress Quick Install</h2>
+          <div id="wpInfoMeta" class="meta" style="margin-bottom:8px;">Checking latest official WordPress release...</div>
+          <label>Install into <code>public/</code> folder</label>
+          <div class="row nowrap">
+            <input id="wpSiteName" value="wordpress" placeholder="folder name e.g. mysite" />
+            <button class="primary" onclick="initWordPress()">Install WordPress</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>
+            <span>phpMyAdmin</span>
+            <span id="pmaStatusPill" class="pill">Checking...</span>
+          </h2>
+          <div id="pmaMeta" class="meta" style="margin-bottom:14px;">Manage tables, SQL queries, imports &amp; users visually.</div>
+          <div class="row">
+            <button id="pmaInstallBtn" onclick="installPhpMyAdmin()">Install phpMyAdmin</button>
+            <a id="pmaOpenBtn" href="#" target="_blank" style="display:none"><button class="primary" type="button">Open phpMyAdmin</button></a>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- TAB 4: LOGS -->
+    <div id="tab-logs" class="tab-panel">
+      <section class="card">
+        <h2>
+          <span>Service Logs</span>
+          <div class="row nowrap">
+            <select id="logFileSelect" style="width:auto" onchange="loadLogs()">
+              <option value="php-error.log">php-error.log</option>
+              <option value="mysql-error.log">mysql-error.log</option>
+              <option value="nginx-error.log">nginx-error.log</option>
+              <option value="apache-error.log">apache-error.log</option>
+            </select>
+            <button onclick="loadLogs()">Refresh</button>
+          </div>
+        </h2>
+        <pre id="logOutput">Select a log file...</pre>
+      </section>
+    </div>
+  </div>
 
   <div id="toast"></div>
 
   <script>
     let currentState = null;
     let pollTimer = null;
+    let configInputsInitialized = false;
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+      if (btn) btn.classList.add('active');
+      if (name === 'databases') loadDatabases();
+      if (name === 'logs') loadLogs();
+    }
 
     function notify(msg, isErr = false) {
       const t = document.getElementById('toast');
       t.textContent = msg;
-      t.style.borderColor = isErr ? 'var(--err)' : 'var(--accent)';
+      t.style.borderLeftColor = isErr ? '#dc2626' : '#2563eb';
       t.style.display = 'block';
       setTimeout(() => t.style.display = 'none', 5000);
+    }
+
+    function esc(str) {
+      return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
     async function api(url, opts = {}) {
@@ -236,9 +512,9 @@
           ...opts
         });
         document.getElementById('connBanner').style.display = 'none';
-      } catch (err) {
+      } catch {
         document.getElementById('connBanner').style.display = 'block';
-        throw new Error('Cannot reach phpfigher backend (make sure phpfigher.exe is running).');
+        throw new Error('Cannot reach PHP-Fighter backend (make sure phpfigher.exe is running).');
       }
       const text = await res.text();
       let data = {};
@@ -270,7 +546,7 @@
         const pct = t.percent ?? (t.isRunning ? 15 : (t.succeeded ? 100 : 0));
         const bar = document.getElementById('taskProgressBar');
         bar.style.width = `${pct}%`;
-        bar.style.background = t.error ? 'var(--err)' : (t.succeeded ? 'var(--ok)' : 'linear-gradient(90deg, #0284c7, #38bdf8)');
+        bar.style.background = t.error ? '#dc2626' : (t.succeeded ? '#16a34a' : '#2563eb');
 
         document.getElementById('taskStage').textContent = t.error ? `Error: ${t.error}` : t.stage;
         document.getElementById('taskBytes').textContent = t.totalBytes
@@ -282,9 +558,9 @@
           pollTimer = null;
           if (t.error) notify(t.error, true);
           else notify(t.stage);
-          await refreshState();
+          await refreshState(true);
         }
-      } catch (e) {
+      } catch {
         clearInterval(pollTimer);
         pollTimer = null;
       }
@@ -296,8 +572,6 @@
       pollTimer = setInterval(pollTask, 300);
     }
 
-    let configInputsInitialized = false;
-
     async function refreshState(syncFormInputs = true) {
       const s = await api('/api/state');
       currentState = s;
@@ -305,13 +579,14 @@
       const vc = document.getElementById('vcBadge');
       if (s.os === 'Windows' && !s.vcRedistOk) {
         vc.style.display = 'inline-block';
-        vc.className = 'pill err';
         vc.textContent = 'Missing VC++ Redistributable';
       } else {
         vc.style.display = 'none';
       }
 
       document.getElementById('openSiteBtn').href = `http://localhost:${s.config.ports.httpPort}/`;
+      document.getElementById('publicFullPath').textContent = s.publicDir;
+
       if (syncFormInputs || !configInputsInitialized) {
         document.getElementById('publicRootInput').value = s.config.publicRoot;
         document.getElementById('webServerSelect').value = s.config.webServer;
@@ -329,27 +604,27 @@
         const controls = isModPhp
           ? `<span class="pill">via Apache</span>`
           : (svc.isRunning
-              ? `<button onclick="serviceAction('${svcKey}','restart')" style="padding:5px 10px;font-size:12px;">Restart</button>
-                 <button class="danger" onclick="serviceAction('${svcKey}','stop')" style="padding:5px 10px;font-size:12px;">Stop</button>`
-              : `<button class="success" onclick="serviceAction('${svcKey}','start')" style="padding:5px 10px;font-size:12px;">Start</button>`);
+              ? `<button class="sm" onclick="serviceAction('${svcKey}','restart')">Restart</button>
+                 <button class="sm danger" onclick="serviceAction('${svcKey}','stop')">Stop</button>`
+              : `<button class="sm success" onclick="serviceAction('${svcKey}','start')">Start</button>`);
         return `
         <div class="svc">
           <div>
-            <strong>${svc.name}</strong> <span class="pill">${svc.version || 'not installed'}</span>
-            <div style="font-size:12px;color:var(--muted)">Port ${svc.port ?? '-'} ${svc.processId ? '• PID ' + svc.processId : ''}</div>
+            <strong>${esc(svc.name)}</strong> <span class="pill">${esc(svc.version || 'not installed')}</span>
+            <div class="svc-sub">Port ${svc.port ?? '-'} ${svc.processId ? '• PID ' + svc.processId : ''}</div>
           </div>
-          <div class="row">
+          <div class="row nowrap">
             <span class="pill ${svc.isRunning ? 'ok' : ''}">${svc.isRunning ? 'RUNNING' : 'STOPPED'}</span>
             ${controls}
           </div>
-        </div>
-      `;
+        </div>`;
       }).join('');
 
-      const sitesHtml = s.sites.length
-        ? 'Sites in public/: ' + s.sites.map(site => `<a href="http://localhost:${s.config.ports.httpPort}/${site}/" target="_blank">/${site}/</a>`).join(' · ')
-        : `Public path: ${s.publicDir}`;
-      document.getElementById('sitesList').innerHTML = sitesHtml;
+      document.getElementById('sitesList').innerHTML = s.sites.length
+        ? s.sites.map(site =>
+            `<a class="site-chip" href="http://localhost:${s.config.ports.httpPort}/${encodeURIComponent(site)}/" target="_blank">/${esc(site)}/</a>`
+          ).join('')
+        : '<span class="meta">No folders inside public/ yet.</span>';
 
       const rootPill = document.getElementById('mysqlPassPill');
       rootPill.textContent = s.hasMysqlPassword ? 'root: password set' : 'root: empty (default)';
@@ -357,28 +632,24 @@
 
       const pmaPill = document.getElementById('pmaStatusPill');
       const pmaOpen = document.getElementById('pmaOpenBtn');
+      const headerPma = document.getElementById('headerPmaBtn');
       const pmaInstallBtn = document.getElementById('pmaInstallBtn');
+      const pmaUrl = `http://localhost:${s.config.ports.httpPort}/phpmyadmin/`;
+
       if (s.phpMyAdminInstalled) {
         pmaPill.textContent = 'Installed';
         pmaPill.className = 'pill ok';
-        pmaOpen.href = `http://localhost:${s.config.ports.httpPort}/phpmyadmin/`;
+        pmaOpen.href = pmaUrl;
         pmaOpen.style.display = 'inline-block';
+        headerPma.href = pmaUrl;
+        headerPma.style.display = 'inline-block';
         pmaInstallBtn.textContent = 'Reinstall';
       } else {
         pmaPill.textContent = 'Not installed';
         pmaPill.className = 'pill';
         pmaOpen.style.display = 'none';
-        pmaInstallBtn.textContent = 'Install';
-      }
-    }
-
-    async function loadWordPressInfo() {
-      try {
-        const info = await api('/api/wordpress/info');
-        document.getElementById('wpInfoMeta').innerHTML =
-          `Latest official release: <strong>WordPress ${info.version}</strong> — Source: <a href="${info.downloadUrl}" target="_blank">${info.downloadUrl}</a>`;
-      } catch {
-        document.getElementById('wpInfoMeta').textContent = 'Source: https://wordpress.org/latest.zip';
+        headerPma.style.display = 'none';
+        pmaInstallBtn.textContent = 'Install phpMyAdmin';
       }
     }
 
@@ -387,7 +658,7 @@
       sel.innerHTML = items.length
         ? items.map(i => {
             const k = i.variant ? `${i.version}-${i.variant}` : i.version;
-            return `<option value="${k}" ${k === active ? 'selected' : ''}>${k}</option>`;
+            return `<option value="${esc(k)}" ${k === active ? 'selected' : ''}>${esc(k)}</option>`;
           }).join('')
         : '<option value="">None installed</option>';
     }
@@ -406,8 +677,8 @@
             fastCgiPort: Number(document.getElementById('fastCgiPortInput').value)
           })
         });
-        notify('Configuration saved. Restart stack to apply.');
-        await refreshState();
+        notify('Configuration saved. Restart running services to apply.');
+        await refreshState(true);
       } catch (e) { notify(e.message, true); }
     }
 
@@ -421,7 +692,7 @@
         const res = await api(`/api/ports/suggest/${currentState.config.ports.mysqlPort + 1}`);
         document.getElementById('mysqlPortInput').value = res.suggested;
       }
-      notify('Suggested free ports filled in. Click Apply Configuration.');
+      notify('Free ports filled in. Click Apply Configuration.');
     }
 
     async function serviceAction(encodedName, action) {
@@ -430,8 +701,8 @@
         notify(`${action.toUpperCase()} ${name}...`);
         await api(`/api/service/${encodedName}/${action}`, { method: 'POST' });
         notify(`${name} ${action} completed.`);
-        await refreshState();
-      } catch (e) { notify(e.message, true); await refreshState(); }
+        await refreshState(false);
+      } catch (e) { notify(e.message, true); await refreshState(false); }
     }
 
     async function stackAction(action) {
@@ -439,25 +710,25 @@
         notify(`${action.toUpperCase()} in progress...`);
         await api(`/api/stack/${action}`, { method: 'POST' });
         notify(`Stack ${action} completed.`);
-        await refreshState();
-      } catch (e) { notify(e.message, true); await refreshState(); }
+        await refreshState(false);
+      } catch (e) { notify(e.message, true); await refreshState(false); }
     }
 
     async function loadCatalog() {
       const kind = document.getElementById('catalogKind').value;
       const arch = document.getElementById('archivesChk').checked;
       const list = document.getElementById('catalogList');
-      list.innerHTML = '<div class="cat-item">Loading official versions...</div>';
+      list.innerHTML = '<div class="list-item"><span class="meta">Loading official versions...</span></div>';
       try {
         const items = await api(`/api/catalog/${kind}?archives=${arch}`);
         list.innerHTML = items.map(r => `
-          <div class="cat-item">
-            <span><strong>${r.version}</strong> <span class="pill">${r.variant}</span> ${r.isLts ? '<span class="pill ok">LTS</span>' : ''}</span>
-            <button onclick="installPkg('${kind}','${r.version}','${r.variant}')">Install</button>
+          <div class="list-item">
+            <span><strong>${esc(r.version)}</strong> <span class="pill">${esc(r.variant)}</span> ${r.isLts ? '<span class="pill ok">LTS</span>' : ''}</span>
+            <button class="sm" onclick="installPkg('${esc(kind)}','${esc(r.version)}','${esc(r.variant)}')">Install</button>
           </div>
-        `).join('') || '<div class="cat-item">No packages found for this OS.</div>';
+        `).join('') || '<div class="list-item"><span class="meta">No packages found for this OS.</span></div>';
       } catch (e) {
-        list.innerHTML = `<div class="cat-item">${e.message}</div>`;
+        list.innerHTML = `<div class="list-item">${esc(e.message)}</div>`;
       }
     }
 
@@ -466,8 +737,16 @@
         const res = await api('/api/install', { method: 'POST', body: JSON.stringify({ kind, version, variant }) });
         notify(`Downloading ${kind} ${res.version}...`);
         startPolling();
-      } catch (e) {
-        notify(e.message, true);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function loadWordPressInfo() {
+      try {
+        const info = await api('/api/wordpress/info');
+        document.getElementById('wpInfoMeta').innerHTML =
+          `Latest: <strong>WordPress ${esc(info.version)}</strong> — <a href="${esc(info.downloadUrl)}" target="_blank">${esc(info.downloadUrl)}</a>`;
+      } catch {
+        document.getElementById('wpInfoMeta').textContent = 'Source: https://wordpress.org/latest.zip';
       }
     }
 
@@ -475,13 +754,9 @@
       const siteName = document.getElementById('wpSiteName').value || 'wordpress';
       try {
         const res = await api('/api/wordpress/init', { method: 'POST', body: JSON.stringify({ siteName }) });
-        notify(`Downloading WordPress ${res.version} from ${res.sourceUrl}...`);
+        notify(`Downloading WordPress ${res.version}...`);
         startPolling();
       } catch (e) { notify(e.message, true); }
-    }
-
-    function esc(str) {
-      return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
     async function loadPhpMyAdminInfo() {
@@ -508,13 +783,13 @@
         const dbs = data.databases || [];
         box.innerHTML = dbs.map(db => {
           const isSys = sysDbs.has(db);
-          return `<div class="cat-item">
+          return `<div class="list-item">
             <span><strong>${esc(db)}</strong> ${isSys ? '<span class="pill">system</span>' : ''}</span>
             <span class="row">
-              ${isSys ? '' : `<button class="danger" style="padding:4px 9px;font-size:12px;" onclick="dropDb('${esc(db)}')">Drop</button>`}
+              ${isSys ? '' : `<button class="sm danger" onclick="dropDb('${esc(db)}')">Drop</button>`}
             </span>
           </div>`;
-        }).join('') || '<div class="cat-item">No databases found.</div>';
+        }).join('') || '<div class="list-item"><span class="meta">No databases found.</span></div>';
 
         const sel = document.getElementById('dbUserTargetDb');
         const userDbs = dbs.filter(d => !sysDbs.has(d));
@@ -523,7 +798,7 @@
 
         await loadDbUsers();
       } catch (e) {
-        box.innerHTML = `<div class="cat-item">${esc(e.message)}</div>`;
+        box.innerHTML = `<div class="list-item"><span class="meta">${esc(e.message)}</span></div>`;
       }
     }
 
@@ -533,12 +808,10 @@
         const data = await api('/api/db/users');
         const users = data.users || [];
         box.innerHTML = users.map(u => `
-          <div class="cat-item">
-            <span><code>${esc(u.user)}@${esc(u.host)}</code></span>
-          </div>
-        `).join('') || '<div class="cat-item">No users listed.</div>';
+          <div class="list-item"><code>${esc(u.user)}@${esc(u.host)}</code></div>
+        `).join('') || '<div class="list-item"><span class="meta">No users listed.</span></div>';
       } catch (e) {
-        box.innerHTML = `<div class="cat-item">${esc(e.message)}</div>`;
+        box.innerHTML = `<div class="list-item"><span class="meta">${esc(e.message)}</span></div>`;
       }
     }
 
@@ -596,7 +869,7 @@
     async function shutdownApp() {
       try {
         await api('/api/app/shutdown', { method: 'POST' });
-        document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#94a3b8;font-family:system-ui"><h2>phpfigher stopped</h2><p>All services were stopped cleanly. You may close this tab.</p></div>';
+        document.body.innerHTML = '<div style="padding:48px;text-align:center;color:#64748b;font-family:system-ui"><h2>PHP-Fighter stopped</h2><p>All services were stopped cleanly. You may close this tab.</p></div>';
       } catch (e) { notify(e.message, true); }
     }
 
@@ -605,9 +878,6 @@
       loadWordPressInfo();
       loadPhpMyAdminInfo();
       pollTask();
-      if (currentState && currentState.services.some(s => s.name === 'MySQL' && s.isRunning)) {
-        loadDatabases();
-      }
     });
     setInterval(() => { refreshState(false).catch(() => {}); }, 4000);
   </script>
