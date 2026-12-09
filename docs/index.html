@@ -203,6 +203,7 @@
         <a href="#tab-logs">— Logs Tab</a>
         <a href="#cli">5. CLI Command Reference</a>
         <a href="#cross-platform">6. Cross-Platform &amp; Build</a>
+        <a href="#troubleshooting">7. Troubleshooting &amp; FAQ</a>
       </nav>
     </aside>
 
@@ -355,6 +356,42 @@
         <pre><code>dotnet publish src/PhpFigher.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o artifacts/win-x64
 dotnet publish src/PhpFigher.App -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o artifacts/osx-arm64
 dotnet publish src/PhpFigher.App -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o artifacts/linux-x64</code></pre>
+      </section>
+
+      <section id="troubleshooting">
+        <h2>7. Troubleshooting &amp; Diagnostics</h2>
+        <table>
+          <thead>
+            <tr><th>Symptom</th><th>Cause</th><th>Solution</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Port conflict on start (<code>80</code>, <code>8080</code>, <code>3306</code>)</td>
+              <td>Another local server (such as XAMPP, IIS, or system MySQL) already uses the port.</td>
+              <td>Go to <strong>Versions &amp; Ports</strong>, click <strong>Auto-Fix Conflicts</strong> (or set custom ports like <code>8080</code> and <code>3307</code>), and click <strong>Apply Configuration</strong>.</td>
+            </tr>
+            <tr>
+              <td>Missing VC++ Redistributable badge on Windows</td>
+              <td><code>vcruntime140.dll</code> is not installed on Windows.</td>
+              <td>Install Microsoft Visual C++ Redistributable (x64), then start Apache/PHP/MySQL.</td>
+            </tr>
+            <tr>
+              <td>Control panel shows "Disconnected"</td>
+              <td>The <code>phpfigher</code> background process was closed.</td>
+              <td>Double-click <code>phpfigher.exe</code> (or <code>Start-PhpFigher.bat</code>); the open browser tab reconnects automatically.</td>
+            </tr>
+            <tr>
+              <td>502 Bad Gateway in Nginx</td>
+              <td>PHP FastCGI / <code>php-fpm</code> is stopped or crashed.</td>
+              <td>Start <strong>PHP FastCGI</strong> on the <strong>Overview</strong> tab and inspect <code>php-error.log</code> / <code>nginx-error.log</code> in the <strong>Logs</strong> tab.</td>
+            </tr>
+            <tr>
+              <td>WordPress database connection error</td>
+              <td>MySQL is stopped or password was updated after WordPress setup.</td>
+              <td>Verify MySQL is <code>RUNNING</code> and check <code>DB_HOST</code> (<code>127.0.0.1:&lt;mysqlPort&gt;</code>) and <code>DB_PASSWORD</code> in <code>public/&lt;site&gt;/wp-config.php</code>.</td>
+            </tr>
+          </tbody>
+        </table>
       </section>
     </main>
   </div>
