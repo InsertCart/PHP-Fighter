@@ -183,6 +183,13 @@ dotnet publish src/PhpFigher.App -c Release -r osx-arm64 --self-contained -p:Pub
 dotnet publish src/PhpFigher.App -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o artifacts/linux-x64
 ```
 
+## Roadmap (Upcoming Versions)
+
+See **[ROADMAP.md](ROADMAP.md)** for the full upcoming TO-DO list, including:
+- **v1.1:** 1-click Local HTTPS/SSL, automatic OS `hosts` file manager, visual PHP extension toggles (`xdebug`, `opcache`, `redis`), and `.sql` database backup/restore.
+- **v1.2:** Simultaneous per-site PHP versions, **Composer** & **WP-CLI**, **Mailpit** local email catcher, **MariaDB** / **Redis**, and 1-click preview tunnels.
+- **v1.3:** Native desktop window & system tray app, plus optional **Production Server Mode** (Let's Encrypt SSL, `systemd` / Windows Service auto-start, and Control Panel login).
+
 ## License
 
 Released under the [MIT License](LICENSE).
