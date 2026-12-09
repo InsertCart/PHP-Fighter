@@ -126,4 +126,26 @@ public sealed class StackTests : IDisposable
         var nginxText = File.ReadAllText(gen.NginxConfPath);
         Assert.Contains("location ^~ /phpmyadmin/", nginxText);
     }
+
+    [Fact]
+    public void ConfigGenerator_PreservesPhpIniEditsAndIncludesVhosts()
+    {
+        var paths = new StackPaths(_tempRoot);
+        var gen = new ConfigGenerator(paths);
+        var cfg = new StackConfig { Ports = new PortSettings { HttpPort = 8080, FastCgiPort = 9000 } };
+        var php = new InstalledRuntime(RuntimeKind.Php, "8.4.28", "ts", Path.Combine(_tempRoot, "runtime", "php", "8.4.28-ts"), "php.exe");
+
+        gen.EnsurePhpIni(cfg, php);
+        var iniPath = gen.GetPhpIniPath(php);
+        Assert.True(File.Exists(iniPath));
+        File.AppendAllText(iniPath, "\n; custom-user-setting = 1\n");
+
+        // Subsequent EnsurePhpIni without overwrite must keep user edits
+        gen.EnsurePhpIni(cfg, php, overwrite: false);
+        Assert.Contains("custom-user-setting = 1", File.ReadAllText(iniPath));
+
+        gen.AddVirtualHost(cfg, "mysite.test", Path.Combine(_tempRoot, "public", "mysite"));
+        Assert.Contains("ServerName mysite.test", File.ReadAllText(gen.HttpdVhostsPath));
+        Assert.Contains("server_name mysite.test;", File.ReadAllText(gen.NginxVhostsPath));
+    }
 }

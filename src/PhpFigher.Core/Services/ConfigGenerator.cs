@@ -16,59 +16,75 @@ public sealed class ConfigGenerator
     public string PhpFpmConfPath => Path.Combine(_paths.ConfigDir, "php-fpm.conf");
     public string MyIniPath => Path.Combine(_paths.ConfigDir, "my.ini");
     public string NginxConfPath => Path.Combine(_paths.ConfigDir, "nginx.conf");
+    public string NginxVhostsPath => Path.Combine(_paths.ConfigDir, "nginx-vhosts.conf");
     public string HttpdConfPath => Path.Combine(_paths.ConfigDir, "httpd.conf");
+    public string HttpdVhostsPath => Path.Combine(_paths.ConfigDir, "httpd-vhosts.conf");
 
-    public void GeneratePhpIni(StackConfig config, InstalledRuntime phpRuntime)
+    public string GetPhpIniDir(InstalledRuntime phpRuntime) =>
+        Path.Combine(_paths.ConfigDir, "php", RuntimeManager.FormatVersionKey(phpRuntime.Version, phpRuntime.Variant));
+
+    public string GetPhpIniPath(InstalledRuntime phpRuntime) =>
+        Path.Combine(GetPhpIniDir(phpRuntime), "php.ini");
+
+    public void EnsurePhpIni(StackConfig config, InstalledRuntime phpRuntime, bool overwrite = false)
     {
-        Directory.CreateDirectory(_paths.ConfigDir);
+        var iniDir = GetPhpIniDir(phpRuntime);
+        Directory.CreateDirectory(iniDir);
         Directory.CreateDirectory(_paths.LogsDir);
 
-        var templatePath = new[]
+        var targetIni = GetPhpIniPath(phpRuntime);
+        if (!File.Exists(targetIni) || overwrite)
         {
-            Path.Combine(phpRuntime.InstallPath, "php.ini-development"),
-            Path.Combine(phpRuntime.InstallPath, "php.ini-production")
-        }.FirstOrDefault(File.Exists);
-
-        var sb = new StringBuilder();
-        if (templatePath is not null)
-        {
-            sb.AppendLine(File.ReadAllText(templatePath));
-            sb.AppendLine();
-        }
-
-        sb.AppendLine("; === Managed by phpfigher ===");
-        sb.AppendLine("cgi.fix_pathinfo = 1");
-        sb.AppendLine("date.timezone = UTC");
-        sb.AppendLine("memory_limit = 256M");
-        sb.AppendLine("upload_max_filesize = 64M");
-        sb.AppendLine("post_max_size = 64M");
-        sb.AppendLine("max_execution_time = 120");
-        sb.AppendLine($"error_log = \"{PlatformInfo.ToUnixPath(Path.Combine(_paths.LogsDir, "php-error.log"))}\"");
-
-        if (OperatingSystem.IsWindows())
-        {
-            var extDir = Path.Combine(phpRuntime.InstallPath, "ext");
-            if (Directory.Exists(extDir))
+            var templatePath = new[]
             {
-                sb.AppendLine($"extension_dir = \"{PlatformInfo.ToUnixPath(extDir)}\"");
-                foreach (var ext in config.PhpExtensions.Distinct(StringComparer.OrdinalIgnoreCase))
+                Path.Combine(phpRuntime.InstallPath, "php.ini-development"),
+                Path.Combine(phpRuntime.InstallPath, "php.ini-production")
+            }.FirstOrDefault(File.Exists);
+
+            var sb = new StringBuilder();
+            if (templatePath is not null)
+            {
+                sb.AppendLine(File.ReadAllText(templatePath));
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("; === Managed by PHP-Fighter ===");
+            sb.AppendLine("cgi.fix_pathinfo = 1");
+            sb.AppendLine("date.timezone = UTC");
+            sb.AppendLine("memory_limit = 256M");
+            sb.AppendLine("upload_max_filesize = 64M");
+            sb.AppendLine("post_max_size = 64M");
+            sb.AppendLine("max_execution_time = 120");
+            sb.AppendLine($"error_log = \"{PlatformInfo.ToUnixPath(Path.Combine(_paths.LogsDir, "php-error.log"))}\"");
+
+            if (OperatingSystem.IsWindows())
+            {
+                var extDir = Path.Combine(phpRuntime.InstallPath, "ext");
+                if (Directory.Exists(extDir))
                 {
-                    var dllPath = Path.Combine(extDir, $"php_{ext}.dll");
-                    if (File.Exists(dllPath))
+                    sb.AppendLine($"extension_dir = \"{PlatformInfo.ToUnixPath(extDir)}\"");
+                    foreach (var ext in config.PhpExtensions.Distinct(StringComparer.OrdinalIgnoreCase))
                     {
-                        sb.AppendLine($"extension = {ext}");
+                        var dllPath = Path.Combine(extDir, $"php_{ext}.dll");
+                        if (File.Exists(dllPath))
+                        {
+                            sb.AppendLine($"extension = {ext}");
+                        }
                     }
                 }
             }
-        }
 
-        File.WriteAllText(PhpIniPath, sb.ToString());
+            File.WriteAllText(targetIni, sb.ToString());
+        }
 
         if (!OperatingSystem.IsWindows())
         {
             GeneratePhpFpmConf(config);
         }
     }
+
+    public void GeneratePhpIni(StackConfig config, InstalledRuntime phpRuntime) =>
+        EnsurePhpIni(config, phpRuntime, overwrite: true);
 
     private void GeneratePhpFpmConf(StackConfig config)
     {
@@ -164,6 +180,8 @@ public sealed class ConfigGenerator
             """
             : string.Empty;
 
+        EnsureVhostsFiles();
+
         var conf = $$"""
             worker_processes 1;
             pid "{{PlatformInfo.ToUnixPath(Path.Combine(_paths.PidsDir, "nginx.pid"))}}";
@@ -206,10 +224,108 @@ public sealed class ConfigGenerator
                         {{fastCgiBlock}}
                     }
                 }
+
+                include "{{PlatformInfo.ToUnixPath(NginxVhostsPath)}}";
             }
             """;
 
         File.WriteAllText(NginxConfPath, conf);
+    }
+
+    public void EnsureVhostsFiles()
+    {
+        Directory.CreateDirectory(_paths.ConfigDir);
+
+        if (!File.Exists(HttpdVhostsPath))
+        {
+            File.WriteAllText(HttpdVhostsPath, """
+                # Apache Virtual Hosts managed by PHP-Fighter
+                # Example:
+                # <VirtualHost *:8080>
+                #     ServerName mysite.test
+                #     DocumentRoot "D:/sysfiles/phpfigher/public/mysite"
+                #     <Directory "D:/sysfiles/phpfigher/public/mysite">
+                #         Options Indexes FollowSymLinks
+                #         AllowOverride All
+                #         Require all granted
+                #     </Directory>
+                # </VirtualHost>
+                """);
+        }
+
+        if (!File.Exists(NginxVhostsPath))
+        {
+            File.WriteAllText(NginxVhostsPath, """
+                # Nginx Virtual Hosts managed by PHP-Fighter
+                # Example:
+                # server {
+                #     listen 8080;
+                #     server_name mysite.test;
+                #     root "D:/sysfiles/phpfigher/public/mysite";
+                #     index index.php index.html;
+                #     location / { try_files $uri $uri/ /index.php?$args; }
+                #     location ~ \.php$ {
+                #         try_files $uri =404;
+                #         fastcgi_pass 127.0.0.1:9000;
+                #         fastcgi_index index.php;
+                #         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+                #         fastcgi_param QUERY_STRING $query_string;
+                #         fastcgi_param REQUEST_METHOD $request_method;
+                #         fastcgi_param CONTENT_TYPE $content_type;
+                #         fastcgi_param CONTENT_LENGTH $content_length;
+                #         fastcgi_param SCRIPT_NAME $fastcgi_script_name;
+                #         fastcgi_param REQUEST_URI $request_uri;
+                #         fastcgi_param DOCUMENT_URI $document_uri;
+                #         fastcgi_param DOCUMENT_ROOT $document_root;
+                #         fastcgi_param SERVER_PROTOCOL $server_protocol;
+                #         fastcgi_param GATEWAY_INTERFACE CGI/1.1;
+                #         fastcgi_param REDIRECT_STATUS 200;
+                #     }
+                # }
+                """);
+        }
+    }
+
+    public void AddVirtualHost(StackConfig config, string domain, string docRootPath)
+    {
+        EnsureVhostsFiles();
+        var unixDocRoot = PlatformInfo.ToUnixPath(docRootPath);
+        var fastCgiBlock = BuildNginxFastCgiParams(config.Ports.FastCgiPort);
+
+        var apacheBlock = $"""
+
+            <VirtualHost *:{config.Ports.HttpPort}>
+                ServerName {domain}
+                DocumentRoot "{unixDocRoot}"
+                <Directory "{unixDocRoot}">
+                    Options Indexes FollowSymLinks
+                    AllowOverride All
+                    Require all granted
+                </Directory>
+            </VirtualHost>
+            """;
+
+        var nginxBlock = $$"""
+
+            server {
+                listen {{config.Ports.HttpPort}};
+                server_name {{domain}};
+                root "{{unixDocRoot}}";
+                index index.php index.html index.htm;
+
+                location / {
+                    try_files $uri $uri/ /index.php?$args;
+                }
+
+                location ~ \.php$ {
+                    try_files $uri =404;
+                    {{fastCgiBlock}}
+                }
+            }
+            """;
+
+        File.AppendAllText(HttpdVhostsPath, apacheBlock + Environment.NewLine);
+        File.AppendAllText(NginxVhostsPath, nginxBlock + Environment.NewLine);
     }
 
     private static string BuildNginxFastCgiParams(int fastCgiPort) => $$"""
@@ -379,7 +495,7 @@ public sealed class ConfigGenerator
             if (modPhpDll is not null)
             {
                 sb.AppendLine($"LoadModule php_module \"{PlatformInfo.ToUnixPath(modPhpDll)}\"");
-                sb.AppendLine($"PHPIniDir \"{PlatformInfo.ToUnixPath(_paths.ConfigDir)}\"");
+                sb.AppendLine($"PHPIniDir \"{PlatformInfo.ToUnixPath(GetPhpIniDir(phpRuntime))}\"");
                 sb.AppendLine("AddHandler application/x-httpd-php .php");
             }
             else
@@ -397,6 +513,9 @@ public sealed class ConfigGenerator
                 }
             }
         }
+
+        EnsureVhostsFiles();
+        sb.AppendLine($"IncludeOptional \"{PlatformInfo.ToUnixPath(HttpdVhostsPath)}\"");
 
         File.WriteAllText(HttpdConfPath, sb.ToString());
         return true;

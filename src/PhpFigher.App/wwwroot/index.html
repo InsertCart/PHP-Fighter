@@ -289,6 +289,7 @@
     <button class="tab-btn active" onclick="switchTab('overview', this)">Overview</button>
     <button class="tab-btn" onclick="switchTab('versions', this)">Versions &amp; Ports</button>
     <button class="tab-btn" onclick="switchTab('databases', this)">Databases &amp; WordPress</button>
+    <button class="tab-btn" onclick="switchTab('configs', this)">Config &amp; VHosts</button>
     <button class="tab-btn" onclick="switchTab('logs', this)">Logs</button>
   </nav>
 
@@ -320,7 +321,10 @@
         </section>
 
         <section class="card">
-          <h2><span>Website Folder (<code>public</code>)</span></h2>
+          <h2>
+            <span>Website Folder (<code>public</code>)</span>
+            <button class="sm" onclick="openPublicFolder()">Open Folder</button>
+          </h2>
           <div class="meta" id="publicFullPath">Loading path...</div>
           <label>Folder Path (relative or full path)</label>
           <div class="row nowrap">
@@ -456,7 +460,49 @@
       </div>
     </div>
 
-    <!-- TAB 4: LOGS -->
+    <!-- TAB 4: CONFIG & VHOSTS -->
+    <div id="tab-configs" class="tab-panel">
+      <div class="grid">
+        <section class="card">
+          <h2>
+            <span>Config Files (Active Versions)</span>
+            <button class="sm" onclick="openConfigDir()">Open Config Folder</button>
+          </h2>
+          <div id="configFilesList" class="list-box" style="max-height:310px; margin-top:0;">
+            <div class="list-item"><span class="meta">Loading configuration files...</span></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Add Virtual Host (VHost)</h2>
+          <div class="meta" style="margin-bottom:8px;">Creates a custom local domain entry in both <code>httpd-vhosts.conf</code> and <code>nginx-vhosts.conf</code>.</div>
+          <label>Local Domain Name</label>
+          <input id="vhostDomainInput" placeholder="e.g. mysite.test" />
+          <label>Folder Path (relative to root or full path)</label>
+          <input id="vhostFolderInput" placeholder="e.g. public/mysite" />
+          <div class="row" style="margin-top:14px">
+            <button class="primary" onclick="addVhost()">Add VHost</button>
+          </div>
+          <div id="vhostResult" class="meta" style="margin-top:10px;"></div>
+        </section>
+      </div>
+
+      <section id="configEditorCard" class="card" style="margin-top:16px; display:none;">
+        <h2>
+          <span id="editorTitle">Editing File</span>
+          <div class="row nowrap">
+            <button class="sm" onclick="openActiveConfigLocation('folder')">Open Folder</button>
+            <button class="sm" onclick="openActiveConfigLocation('edit')">Open in External Editor</button>
+            <button class="sm danger" onclick="resetActiveConfig()">Reset Default</button>
+            <button class="sm primary" onclick="saveActiveConfig()">Save File</button>
+          </div>
+        </h2>
+        <div id="editorPathMeta" class="meta" style="margin-bottom:8px;"></div>
+        <textarea id="configEditorArea" style="width:100%; height:360px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; padding:12px; border:1px solid var(--border-strong); border-radius:10px; background:var(--surface-soft); color:var(--text);"></textarea>
+      </section>
+    </div>
+
+    <!-- TAB 5: LOGS -->
     <div id="tab-logs" class="tab-panel">
       <section class="card">
         <h2>
@@ -489,6 +535,7 @@
       document.getElementById(`tab-${name}`).classList.add('active');
       if (btn) btn.classList.add('active');
       if (name === 'databases') loadDatabases();
+      if (name === 'configs') loadConfigFiles();
       if (name === 'logs') loadLogs();
     }
 
@@ -857,6 +904,105 @@
         document.getElementById('dbUserPassInput').value = '';
         notify(`User '${username}@${host}' granted access on ${database}.`);
         await loadDbUsers();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    let activeConfigId = null;
+    let cachedConfigDir = null;
+
+    async function openPublicFolder() {
+      if (!currentState) return;
+      try {
+        await api('/api/open-location', { method: 'POST', body: JSON.stringify({ path: currentState.publicDir, mode: 'folder' }) });
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function openConfigDir() {
+      if (!cachedConfigDir) await loadConfigFiles();
+      if (!cachedConfigDir) return;
+      try {
+        await api('/api/open-location', { method: 'POST', body: JSON.stringify({ path: cachedConfigDir, mode: 'folder' }) });
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function loadConfigFiles() {
+      const box = document.getElementById('configFilesList');
+      try {
+        const data = await api('/api/configs');
+        cachedConfigDir = data.configDir;
+        box.innerHTML = data.files.map(f => `
+          <div class="list-item">
+            <div>
+              <strong>${esc(f.label)}</strong>
+              <div class="meta">${esc(f.path)}</div>
+            </div>
+            <div class="row nowrap">
+              <button class="sm primary" onclick="editConfigFile('${esc(f.id)}')">Edit</button>
+              <button class="sm" onclick="openConfigLocation('${esc(f.id)}','edit')" title="Open in default text editor">Open File</button>
+              <button class="sm" onclick="openConfigLocation('${esc(f.id)}','folder')" title="Open containing folder">Folder</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        box.innerHTML = `<div class="list-item"><span class="meta">${esc(e.message)}</span></div>`;
+      }
+    }
+
+    async function editConfigFile(id) {
+      try {
+        const data = await api(`/api/configs/${encodeURIComponent(id)}`);
+        activeConfigId = data.id;
+        document.getElementById('editorTitle').textContent = data.label;
+        document.getElementById('editorPathMeta').textContent = data.path;
+        document.getElementById('configEditorArea').value = data.content || '';
+        document.getElementById('configEditorCard').style.display = 'block';
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function saveActiveConfig() {
+      if (!activeConfigId) return;
+      try {
+        const content = document.getElementById('configEditorArea').value;
+        await api(`/api/configs/${encodeURIComponent(activeConfigId)}`, {
+          method: 'POST',
+          body: JSON.stringify({ content })
+        });
+        notify('Saved config file. Restart the service to apply changes.');
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function resetActiveConfig() {
+      if (!activeConfigId) return;
+      if (!confirm('Reset this config file to PHP-Fighter defaults?')) return;
+      try {
+        const data = await api(`/api/configs/${encodeURIComponent(activeConfigId)}/reset`, { method: 'POST' });
+        document.getElementById('configEditorArea').value = data.content || '';
+        notify('Config file reset to default.');
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function openConfigLocation(id, mode) {
+      try {
+        await api('/api/open-location', { method: 'POST', body: JSON.stringify({ configId: id, mode }) });
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function openActiveConfigLocation(mode) {
+      if (!activeConfigId) return;
+      await openConfigLocation(activeConfigId, mode);
+    }
+
+    async function addVhost() {
+      const domain = document.getElementById('vhostDomainInput').value;
+      const folder = document.getElementById('vhostFolderInput').value;
+      try {
+        const res = await api('/api/vhosts/add', { method: 'POST', body: JSON.stringify({ domain, folder }) });
+        document.getElementById('vhostResult').innerHTML =
+          `Added VHost for <strong>${esc(res.domain)}</strong> &rarr; <code>${esc(res.docRoot)}</code>.<br/>Add <code>${esc(res.hostsEntry)}</code> to your OS hosts file, then restart Apache/Nginx.`;
+        notify(`VHost '${res.domain}' added. Restart Apache/Nginx to apply.`);
+        if (activeConfigId === 'httpd-vhosts' || activeConfigId === 'nginx-vhosts') {
+          await editConfigFile(activeConfigId);
+        }
       } catch (e) { notify(e.message, true); }
     }
 

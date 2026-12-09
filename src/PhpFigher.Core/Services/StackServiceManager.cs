@@ -45,17 +45,28 @@ public sealed class StackServiceManager
         }
 
         // Determine if FastCGI is needed (always for Nginx; or for Apache when mod_php isn't available)
-        _configGen.GeneratePhpIni(config, php);
-        _configGen.GenerateMyIni(config, mysql);
+        _configGen.EnsurePhpIni(config, php);
+        if (!File.Exists(_configGen.MyIniPath))
+        {
+            _configGen.GenerateMyIni(config, mysql);
+        }
         _configGen.GeneratePhpMyAdminConfig(config);
 
         var needsFastCgi = config.WebServer == WebServerType.Nginx;
         if (config.WebServer == WebServerType.Apache)
         {
-            _configGen.GenerateHttpdConf(config, web, php, out var usesFastCgiProxy);
-            needsFastCgi = usesFastCgiProxy;
+            if (!File.Exists(_configGen.HttpdConfPath))
+            {
+                _configGen.GenerateHttpdConf(config, web, php, out var usesFastCgiProxy);
+                needsFastCgi = usesFastCgiProxy;
+            }
+            else
+            {
+                var httpdContent = File.ReadAllText(_configGen.HttpdConfPath);
+                needsFastCgi = httpdContent.Contains("proxy:fcgi://", StringComparison.OrdinalIgnoreCase);
+            }
         }
-        else
+        else if (!File.Exists(_configGen.NginxConfPath))
         {
             _configGen.GenerateNginxConf(config, web);
         }
@@ -127,16 +138,24 @@ public sealed class StackServiceManager
                 var web = ResolveActiveWebServer(config)
                     ?? throw new InvalidOperationException($"No {config.WebServer} runtime is installed.");
 
-                _configGen.GeneratePhpIni(config, php);
+                _configGen.EnsurePhpIni(config, php);
                 _configGen.GeneratePhpMyAdminConfig(config);
 
                 var needsFastCgi = config.WebServer == WebServerType.Nginx;
                 if (config.WebServer == WebServerType.Apache)
                 {
-                    _configGen.GenerateHttpdConf(config, web, php, out var usesFastCgiProxy);
-                    needsFastCgi = usesFastCgiProxy;
+                    if (!File.Exists(_configGen.HttpdConfPath))
+                    {
+                        _configGen.GenerateHttpdConf(config, web, php, out var usesFastCgiProxy);
+                        needsFastCgi = usesFastCgiProxy;
+                    }
+                    else
+                    {
+                        needsFastCgi = File.ReadAllText(_configGen.HttpdConfPath)
+                            .Contains("proxy:fcgi://", StringComparison.OrdinalIgnoreCase);
+                    }
                 }
-                else
+                else if (!File.Exists(_configGen.NginxConfPath))
                 {
                     _configGen.GenerateNginxConf(config, web);
                 }
@@ -170,7 +189,7 @@ public sealed class StackServiceManager
             case "fastcgi":
                 var activePhp = ResolvePhpForWebServer(config)
                     ?? throw new InvalidOperationException("No PHP version is installed.");
-                _configGen.GeneratePhpIni(config, activePhp);
+                _configGen.EnsurePhpIni(config, activePhp);
                 if (!ReadAlivePid(OperatingSystem.IsWindows() ? "php-fcgi.pid" : "php-fpm.pid",
                         OperatingSystem.IsWindows() ? "php-cgi" : "php-fpm").HasValue &&
                     !PortManager.IsPortAvailable(config.Ports.FastCgiPort))
@@ -310,8 +329,26 @@ public sealed class StackServiceManager
             throw new InvalidOperationException($"MySQL port {config.Ports.MysqlPort} is already in use. Change MySQL port (suggested: {next}).");
         }
 
-        _configGen.GenerateMyIni(config, mysql);
+        if (!File.Exists(_configGen.MyIniPath))
+        {
+            _configGen.GenerateMyIni(config, mysql);
+        }
         await StartMysqlAsync(config, mysql, log, ct);
+    }
+
+    public void RegenerateServerConfigs()
+    {
+        var config = _configStore.LoadOrCreate();
+        var php = ResolvePhpForWebServer(config);
+        var mysql = _runtimeManager.ResolveActive(RuntimeKind.Mysql, config.ActiveMysqlVersion);
+        var apache = _runtimeManager.ResolveActive(RuntimeKind.Apache, config.ActiveApacheVersion);
+        var nginx = _runtimeManager.ResolveActive(RuntimeKind.Nginx, config.ActiveNginxVersion);
+
+        if (php is not null) _configGen.EnsurePhpIni(config, php, overwrite: false);
+        if (mysql is not null) _configGen.GenerateMyIni(config, mysql);
+        if (apache is not null) _configGen.GenerateHttpdConf(config, apache, php, out _);
+        if (nginx is not null) _configGen.GenerateNginxConf(config, nginx);
+        _configGen.GeneratePhpMyAdminConfig(config);
     }
 
     public Task ExecuteMysqlSqlAsync(string sql, CancellationToken ct = default) =>
@@ -516,12 +553,12 @@ public sealed class StackServiceManager
 
             log?.Invoke($"Starting PHP {php.Version} FastCGI on 127.0.0.1:{config.Ports.FastCgiPort}...");
             var psi = CreateIsolatedProcessStartInfo(cgiExe, php.InstallPath, redirectStreams: false);
-            psi.Environment["PHPRC"] = _paths.ConfigDir;
+            psi.Environment["PHPRC"] = _configGen.GetPhpIniDir(php);
             psi.Environment["PHP_FCGI_MAX_REQUESTS"] = "0";
             psi.ArgumentList.Add("-b");
             psi.ArgumentList.Add($"127.0.0.1:{config.Ports.FastCgiPort}");
             psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add(_configGen.PhpIniPath);
+            psi.ArgumentList.Add(_configGen.GetPhpIniPath(php));
 
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start php-cgi.exe.");
             WritePid("php-fcgi.pid", proc.Id);
@@ -547,12 +584,12 @@ public sealed class StackServiceManager
 
             log?.Invoke($"Starting PHP-FPM {php.Version} on 127.0.0.1:{config.Ports.FastCgiPort}...");
             var psi = CreateIsolatedProcessStartInfo(fpmExe, php.InstallPath, redirectStreams: false);
-            psi.Environment["PHPRC"] = _paths.ConfigDir;
+            psi.Environment["PHPRC"] = _configGen.GetPhpIniDir(php);
             psi.ArgumentList.Add("--nodaemonize");
             psi.ArgumentList.Add("--fpm-config");
             psi.ArgumentList.Add(_configGen.PhpFpmConfPath);
             psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add(_configGen.PhpIniPath);
+            psi.ArgumentList.Add(_configGen.GetPhpIniPath(php));
 
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start php-fpm.");
             WritePid("php-fpm.pid", proc.Id);
@@ -595,7 +632,7 @@ public sealed class StackServiceManager
 
         log?.Invoke($"Starting Apache {apache.Version} on http://localhost:{config.Ports.HttpPort} ...");
         var psi = CreateIsolatedProcessStartInfo(apache.ExecutablePath, apache.InstallPath, redirectStreams: false);
-        psi.Environment["PHPRC"] = _paths.ConfigDir;
+        psi.Environment["PHPRC"] = _configGen.GetPhpIniDir(php);
         // Prepend PHP install dir so extensions like libcurl/libssh2/icu DLLs resolve from our PHP dir, never XAMPP
         var existingPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         psi.Environment["PATH"] = $"{php.InstallPath}{Path.PathSeparator}{Path.Combine(apache.InstallPath, "bin")}{Path.PathSeparator}{existingPath}";

@@ -282,6 +282,7 @@ public sealed class CliRunner
         {
             config.WebServer = server;
             _configStore.Save(config);
+            _services.RegenerateServerConfigs();
             Console.WriteLine($"Active web server set to {config.WebServer}. Restart stack to apply.");
             return 0;
         }
@@ -300,6 +301,7 @@ public sealed class CliRunner
                 case RuntimeKind.Nginx: config.ActiveNginxVersion = key; break;
             }
             _configStore.Save(config);
+            _services.RegenerateServerConfigs();
             Console.WriteLine($"Active {kind} set to {key}. Restart stack to apply.");
             return 0;
         }
@@ -330,6 +332,7 @@ public sealed class CliRunner
         }
 
         _configStore.Save(config);
+        _services.RegenerateServerConfigs();
         var available = PortManager.IsPortAvailable(port) ? "available" : "currently in use";
         Console.WriteLine($"Updated {args[0]} port to {port} ({available}).");
         return 0;
@@ -347,6 +350,7 @@ public sealed class CliRunner
         var config = _configStore.LoadOrCreate();
         config.PublicRoot = args[0];
         _configStore.Save(config);
+        _services.RegenerateServerConfigs();
         Console.WriteLine($"Public root set to {_paths.ResolvePublicDir(config.PublicRoot)}");
         return 0;
     }
