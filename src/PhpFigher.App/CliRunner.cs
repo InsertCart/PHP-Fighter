@@ -101,6 +101,9 @@ public sealed class CliRunner
                 case "wordpress":
                     return await HandleWordPressAsync(args.Skip(1).ToArray(), ct);
 
+                case "phpmyadmin":
+                    return await HandlePhpMyAdminAsync(args.Skip(1).ToArray(), ct);
+
                 default:
                     Console.Error.WriteLine($"Unknown command '{args[0]}'. Run 'help' for usage.");
                     return 1;
@@ -350,6 +353,23 @@ public sealed class CliRunner
 
     private async Task<int> HandleDbAsync(string[] args, CancellationToken ct)
     {
+        if (args.Length >= 1 && args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
+        {
+            var dbs = await _services.ListDatabasesAsync(ct);
+            foreach (var db in dbs)
+            {
+                Console.WriteLine(db);
+            }
+            return 0;
+        }
+
+        if (args.Length >= 2 && args[0].Equals("password", StringComparison.OrdinalIgnoreCase))
+        {
+            await _services.SetMysqlRootPasswordAsync(args[1], ct);
+            Console.WriteLine("Updated MySQL root password.");
+            return 0;
+        }
+
         if (args.Length >= 2 && args[0].Equals("create", StringComparison.OrdinalIgnoreCase))
         {
             var dbName = args[1].Replace("`", string.Empty);
@@ -365,8 +385,20 @@ public sealed class CliRunner
             return 0;
         }
 
-        Console.Error.WriteLine("Usage: db create <name> | db sql \"<query>\"");
+        Console.Error.WriteLine("Usage: db list | db create <name> | db password <newPass> | db sql \"<query>\"");
         return 1;
+    }
+
+    private async Task<int> HandlePhpMyAdminAsync(string[] args, CancellationToken ct)
+    {
+        var (ver, url, sha) = await _catalog.GetLatestPhpMyAdminAsync(ct);
+        Console.WriteLine($"Downloading phpMyAdmin {ver} from {url}...");
+        var dir = await _runtime.InstallPhpMyAdminAsync(url, sha, ct: ct);
+        var cfg = _configStore.LoadOrCreate();
+        _configGen.GeneratePhpMyAdminConfig(cfg);
+        Console.WriteLine($"phpMyAdmin {ver} installed at {dir}");
+        Console.WriteLine($"Restart Apache/Nginx and open: http://localhost:{cfg.Ports.HttpPort}/phpmyadmin/");
+        return 0;
     }
 
     private async Task<int> HandleWordPressAsync(string[] args, CancellationToken ct)
@@ -395,7 +427,7 @@ public sealed class CliRunner
             var content = File.ReadAllText(wpConfigSample)
                 .Replace("database_name_here", dbName)
                 .Replace("username_here", "root")
-                .Replace("password_here", string.Empty)
+                .Replace("password_here", cfg.MysqlRootPassword ?? string.Empty)
                 .Replace("localhost", $"127.0.0.1:{cfg.Ports.MysqlPort}");
             File.WriteAllText(wpConfig, content);
             Console.WriteLine($"Generated {wpConfig} pointing to 127.0.0.1:{cfg.Ports.MysqlPort} (db: {dbName}).");

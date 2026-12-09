@@ -26,6 +26,7 @@ public sealed class StackConfig
     public string? ActiveMysqlVersion { get; set; }
     public string? ActiveApacheVersion { get; set; }
     public string? ActiveNginxVersion { get; set; }
+    public string? MysqlRootPassword { get; set; }
     public PortSettings Ports { get; set; } = new();
     public List<string> PhpExtensions { get; set; } =
     [

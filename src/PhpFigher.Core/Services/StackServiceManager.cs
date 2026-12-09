@@ -47,6 +47,7 @@ public sealed class StackServiceManager
         // Determine if FastCGI is needed (always for Nginx; or for Apache when mod_php isn't available)
         _configGen.GeneratePhpIni(config, php);
         _configGen.GenerateMyIni(config, mysql);
+        _configGen.GeneratePhpMyAdminConfig(config);
 
         var needsFastCgi = config.WebServer == WebServerType.Nginx;
         if (config.WebServer == WebServerType.Apache)
@@ -127,6 +128,7 @@ public sealed class StackServiceManager
                     ?? throw new InvalidOperationException($"No {config.WebServer} runtime is installed.");
 
                 _configGen.GeneratePhpIni(config, php);
+                _configGen.GeneratePhpMyAdminConfig(config);
 
                 var needsFastCgi = config.WebServer == WebServerType.Nginx;
                 if (config.WebServer == WebServerType.Apache)
@@ -190,18 +192,7 @@ public sealed class StackServiceManager
         switch (serviceName.Trim().ToLowerInvariant())
         {
             case "mysql":
-                await StopByPidFileAsync("mysql.pid", "MySQL", log, () =>
-                {
-                    var mysql = _runtimeManager.ResolveActive(RuntimeKind.Mysql, config.ActiveMysqlVersion);
-                    if (mysql is not null)
-                    {
-                        var admin = Path.Combine(mysql.InstallPath, "bin", "mysqladmin" + PlatformInfo.ExecutableExtension);
-                        if (File.Exists(admin))
-                        {
-                            TryRunShortCommand(admin, $"--protocol=TCP -h 127.0.0.1 -P {config.Ports.MysqlPort} -u root shutdown");
-                        }
-                    }
-                }, ct);
+                await StopByPidFileAsync("mysql.pid", "MySQL", log, () => ShutdownMysqlGracefully(config), ct);
                 break;
 
             case "nginx":
@@ -251,19 +242,22 @@ public sealed class StackServiceManager
         await StopByPidFileAsync("httpd.pid", "Apache", log, null, ct);
         await StopByPidFileAsync("php-fcgi.pid", "PHP FastCGI", log, null, ct);
         await StopByPidFileAsync("php-fpm.pid", "PHP FastCGI", log, null, ct);
+        await StopByPidFileAsync("mysql.pid", "MySQL", log, () => ShutdownMysqlGracefully(config), ct);
+    }
 
-        await StopByPidFileAsync("mysql.pid", "MySQL", log, () =>
-        {
-            var mysql = _runtimeManager.ResolveActive(RuntimeKind.Mysql, config.ActiveMysqlVersion);
-            if (mysql is not null)
-            {
-                var admin = Path.Combine(mysql.InstallPath, "bin", "mysqladmin" + PlatformInfo.ExecutableExtension);
-                if (File.Exists(admin))
-                {
-                    TryRunShortCommand(admin, $"--protocol=TCP -h 127.0.0.1 -P {config.Ports.MysqlPort} -u root shutdown");
-                }
-            }
-        }, ct);
+    private void ShutdownMysqlGracefully(StackConfig config)
+    {
+        var mysql = _runtimeManager.ResolveActive(RuntimeKind.Mysql, config.ActiveMysqlVersion);
+        if (mysql is null) return;
+
+        var admin = Path.Combine(mysql.InstallPath, "bin", "mysqladmin" + PlatformInfo.ExecutableExtension);
+        if (!File.Exists(admin)) return;
+
+        var env = string.IsNullOrEmpty(config.MysqlRootPassword)
+            ? null
+            : new Dictionary<string, string> { ["MYSQL_PWD"] = config.MysqlRootPassword };
+
+        TryRunShortCommand(admin, $"--protocol=TCP -h 127.0.0.1 -P {config.Ports.MysqlPort} -u root shutdown", env);
     }
 
     public IReadOnlyList<ServiceStatus> GetStatus()
@@ -320,7 +314,10 @@ public sealed class StackServiceManager
         await StartMysqlAsync(config, mysql, log, ct);
     }
 
-    public async Task ExecuteMysqlSqlAsync(string sql, CancellationToken ct = default)
+    public Task ExecuteMysqlSqlAsync(string sql, CancellationToken ct = default) =>
+        ExecuteMysqlQueryLinesAsync(sql, ct);
+
+    public async Task<IReadOnlyList<string>> ExecuteMysqlQueryLinesAsync(string sql, CancellationToken ct = default)
     {
         var config = _configStore.LoadOrCreate();
         var mysql = _runtimeManager.ResolveActive(RuntimeKind.Mysql, config.ActiveMysqlVersion)
@@ -341,6 +338,10 @@ public sealed class StackServiceManager
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        if (!string.IsNullOrEmpty(config.MysqlRootPassword))
+        {
+            psi.Environment["MYSQL_PWD"] = config.MysqlRootPassword;
+        }
         psi.ArgumentList.Add("--protocol=TCP");
         psi.ArgumentList.Add("-h");
         psi.ArgumentList.Add("127.0.0.1");
@@ -348,6 +349,8 @@ public sealed class StackServiceManager
         psi.ArgumentList.Add(config.Ports.MysqlPort.ToString());
         psi.ArgumentList.Add("-u");
         psi.ArgumentList.Add("root");
+        psi.ArgumentList.Add("-N");
+        psi.ArgumentList.Add("-B");
         psi.ArgumentList.Add("-e");
         psi.ArgumentList.Add(sql);
 
@@ -358,9 +361,101 @@ public sealed class StackServiceManager
 
         if (proc.ExitCode != 0)
         {
-            throw new InvalidOperationException($"MySQL command failed ({proc.ExitCode}): {stderr} {stdout}");
+            throw new InvalidOperationException($"MySQL command failed ({proc.ExitCode}): {stderr} {stdout}".Trim());
         }
+
+        return stdout
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0)
+            .ToArray();
     }
+
+    public async Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken ct = default) =>
+        await ExecuteMysqlQueryLinesAsync("SHOW DATABASES;", ct);
+
+    public async Task DropDatabaseAsync(string dbName, CancellationToken ct = default)
+    {
+        var clean = SanitizeIdentifier(dbName);
+        if (clean is "mysql" or "information_schema" or "performance_schema" or "sys")
+        {
+            throw new InvalidOperationException($"Cannot drop system database '{clean}'.");
+        }
+
+        await ExecuteMysqlSqlAsync($"DROP DATABASE IF EXISTS `{clean}`;", ct);
+    }
+
+    public async Task<IReadOnlyList<(string User, string Host)>> ListMysqlUsersAsync(CancellationToken ct = default)
+    {
+        var lines = await ExecuteMysqlQueryLinesAsync("SELECT User, Host FROM mysql.user ORDER BY User, Host;", ct);
+        return lines
+            .Select(l => l.Split('\t'))
+            .Where(parts => parts.Length >= 2)
+            .Select(parts => (parts[0], parts[1]))
+            .ToArray();
+    }
+
+    public async Task SetMysqlRootPasswordAsync(string newPassword, CancellationToken ct = default)
+    {
+        var escaped = EscapeSqlLiteral(newPassword);
+        var sql = $"""
+            CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY '{escaped}';
+            GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;
+            ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY '{escaped}';
+            ALTER USER 'root'@'localhost' IDENTIFIED BY '{escaped}';
+            FLUSH PRIVILEGES;
+            """;
+
+        await ExecuteMysqlSqlAsync(sql, ct);
+
+        var config = _configStore.LoadOrCreate();
+        config.MysqlRootPassword = string.IsNullOrEmpty(newPassword) ? null : newPassword;
+        _configStore.Save(config);
+    }
+
+    public async Task CreateMysqlUserAsync(
+        string username,
+        string host,
+        string password,
+        string? database,
+        CancellationToken ct = default)
+    {
+        var cleanUser = SanitizeIdentifier(username);
+        var cleanHost = string.IsNullOrWhiteSpace(host)
+            ? "localhost"
+            : new string(host.Where(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '%' or ':').ToArray());
+        if (string.IsNullOrWhiteSpace(cleanHost)) cleanHost = "localhost";
+
+        var escapedUser = EscapeSqlLiteral(cleanUser);
+        var escapedHost = EscapeSqlLiteral(cleanHost);
+        var escapedPass = EscapeSqlLiteral(password ?? string.Empty);
+
+        var target = string.IsNullOrWhiteSpace(database) || database == "*"
+            ? "*.*"
+            : $"`{SanitizeIdentifier(database)}`.*";
+
+        var sql = $"""
+            CREATE USER IF NOT EXISTS '{escapedUser}'@'{escapedHost}' IDENTIFIED BY '{escapedPass}';
+            ALTER USER '{escapedUser}'@'{escapedHost}' IDENTIFIED BY '{escapedPass}';
+            GRANT ALL PRIVILEGES ON {target} TO '{escapedUser}'@'{escapedHost}';
+            FLUSH PRIVILEGES;
+            """;
+
+        await ExecuteMysqlSqlAsync(sql, ct);
+    }
+
+    private static string SanitizeIdentifier(string value)
+    {
+        var clean = new string((value ?? string.Empty).Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            throw new InvalidOperationException("Identifier must contain letters, digits, or underscores.");
+        }
+        return clean;
+    }
+
+    private static string EscapeSqlLiteral(string value) =>
+        value.Replace("\\", "\\\\").Replace("'", "\\'");
 
     private async Task StartMysqlAsync(StackConfig config, InstalledRuntime mysql, Action<string>? log, CancellationToken ct)
     {
@@ -663,7 +758,7 @@ public sealed class StackServiceManager
         }
     }
 
-    private static void TryRunShortCommand(string exe, string args)
+    private static void TryRunShortCommand(string exe, string args, IDictionary<string, string>? env = null)
     {
         try
         {
@@ -674,6 +769,13 @@ public sealed class StackServiceManager
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
+            if (env is not null)
+            {
+                foreach (var kv in env)
+                {
+                    psi.Environment[kv.Key] = kv.Value;
+                }
+            }
             using var p = Process.Start(psi);
             p?.WaitForExit(3000);
         }

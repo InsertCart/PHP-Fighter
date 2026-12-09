@@ -111,6 +111,33 @@ public sealed class RuntimeManager
         return targetSiteDir;
     }
 
+    public bool IsPhpMyAdminInstalled() =>
+        File.Exists(Path.Combine(_paths.PhpMyAdminDir, "index.php"));
+
+    public async Task<string> InstallPhpMyAdminAsync(
+        string downloadUrl,
+        string? sha256 = null,
+        IProgress<DownloadProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        var config = _configStore.LoadOrCreate();
+        _paths.EnsureBaseDirectories(config.PublicRoot);
+
+        var tempZip = Path.Combine(_paths.TempDir, $"phpmyadmin-{Guid.NewGuid():N}.zip");
+        var stageDir = Path.Combine(_paths.TempDir, $"pma-stage-{Guid.NewGuid():N}");
+
+        await _download.DownloadFileAsync(downloadUrl, tempZip, sha256, progress: progress, ct: ct);
+        progress?.Report(new DownloadProgress(0, null, "Extracting phpMyAdmin..."));
+        await DownloadService.ExtractArchiveAsync(tempZip, _paths.PhpMyAdminDir, stageDir, ct);
+
+        if (File.Exists(tempZip))
+        {
+            File.Delete(tempZip);
+        }
+
+        return _paths.PhpMyAdminDir;
+    }
+
     public IReadOnlyList<InstalledRuntime> ListInstalled(RuntimeKind? filterKind = null)
     {
         var results = new List<InstalledRuntime>();

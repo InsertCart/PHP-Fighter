@@ -144,6 +144,26 @@ public sealed class ConfigGenerator
         var tempDir = PlatformInfo.ToUnixPath(Path.Combine(_paths.LogsDir, "nginx-temp"));
         Directory.CreateDirectory(Path.Combine(_paths.LogsDir, "nginx-temp"));
 
+        var fastCgiBlock = BuildNginxFastCgiParams(config.Ports.FastCgiPort);
+        var pmaBlock = File.Exists(Path.Combine(_paths.PhpMyAdminDir, "index.php"))
+            ? $$"""
+
+                    location = /phpmyadmin {
+                        return 301 /phpmyadmin/;
+                    }
+
+                    location ^~ /phpmyadmin/ {
+                        root "{{PlatformInfo.ToUnixPath(_paths.RuntimeDir)}}";
+                        index index.php;
+
+                        location ~ \.php$ {
+                            try_files $uri =404;
+                            {{fastCgiBlock}}
+                        }
+                    }
+            """
+            : string.Empty;
+
         var conf = $$"""
             worker_processes 1;
             pid "{{PlatformInfo.ToUnixPath(Path.Combine(_paths.PidsDir, "nginx.pid"))}}";
@@ -179,10 +199,21 @@ public sealed class ConfigGenerator
                     location /wordpress/ {
                         try_files $uri $uri/ /wordpress/index.php?$args;
                     }
+            {{pmaBlock}}
 
                     location ~ \.php$ {
                         try_files $uri =404;
-                        fastcgi_pass 127.0.0.1:{{config.Ports.FastCgiPort}};
+                        {{fastCgiBlock}}
+                    }
+                }
+            }
+            """;
+
+        File.WriteAllText(NginxConfPath, conf);
+    }
+
+    private static string BuildNginxFastCgiParams(int fastCgiPort) => $$"""
+        fastcgi_pass 127.0.0.1:{{fastCgiPort}};
                         fastcgi_index index.php;
                         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
                         fastcgi_param QUERY_STRING $query_string;
@@ -204,12 +235,49 @@ public sealed class ConfigGenerator
                         fastcgi_param SERVER_PORT $server_port;
                         fastcgi_param SERVER_NAME $server_name;
                         fastcgi_param REDIRECT_STATUS 200;
-                    }
-                }
-            }
+        """;
+
+    public void GeneratePhpMyAdminConfig(StackConfig config)
+    {
+        if (!File.Exists(Path.Combine(_paths.PhpMyAdminDir, "index.php")))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(_paths.ConfigDir);
+        var pmaTmp = Path.Combine(_paths.LogsDir, "pma-tmp");
+        Directory.CreateDirectory(pmaTmp);
+
+        var secretFile = Path.Combine(_paths.ConfigDir, "pma-secret.txt");
+        string secret;
+        if (File.Exists(secretFile))
+        {
+            secret = File.ReadAllText(secretFile).Trim();
+        }
+        else
+        {
+            secret = Guid.NewGuid().ToString("N");
+            File.WriteAllText(secretFile, secret);
+        }
+
+        var cfgPhp = $"""
+            <?php
+            declare(strict_types=1);
+            error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
+
+            $cfg['blowfish_secret'] = '{secret}';
+            $i = 1;
+            $cfg['Servers'][$i]['auth_type'] = 'cookie';
+            $cfg['Servers'][$i]['host'] = '127.0.0.1';
+            $cfg['Servers'][$i]['port'] = '{config.Ports.MysqlPort}';
+            $cfg['Servers'][$i]['compress'] = false;
+            $cfg['Servers'][$i]['AllowNoPassword'] = true;
+            $cfg['TempDir'] = '{PlatformInfo.ToUnixPath(pmaTmp)}';
+            $cfg['UploadDir'] = '';
+            $cfg['SaveDir'] = '';
             """;
 
-        File.WriteAllText(NginxConfPath, conf);
+        File.WriteAllText(Path.Combine(_paths.PhpMyAdminDir, "config.inc.php"), cfgPhp);
     }
 
     public bool GenerateHttpdConf(
@@ -289,6 +357,17 @@ public sealed class ConfigGenerator
         sb.AppendLine("<Files \".ht*\">");
         sb.AppendLine("    Require all denied");
         sb.AppendLine("</Files>");
+
+        if (File.Exists(Path.Combine(_paths.PhpMyAdminDir, "index.php")))
+        {
+            var pmaUnix = PlatformInfo.ToUnixPath(_paths.PhpMyAdminDir);
+            sb.AppendLine($"Alias /phpmyadmin \"{pmaUnix}\"");
+            sb.AppendLine($"<Directory \"{pmaUnix}\">");
+            sb.AppendLine("    Options Indexes FollowSymLinks");
+            sb.AppendLine("    AllowOverride All");
+            sb.AppendLine("    Require all granted");
+            sb.AppendLine("</Directory>");
+        }
 
         usesFastCgiProxy = false;
         if (phpRuntime is not null)

@@ -104,4 +104,26 @@ public sealed class StackTests : IDisposable
         Assert.True(File.Exists(Path.Combine(destDir, "bin", "mysqld.exe")));
         Assert.False(Directory.Exists(tempStage));
     }
+
+    [Fact]
+    public void ConfigGenerator_MountsPhpMyAdminWhenInstalled()
+    {
+        var paths = new StackPaths(_tempRoot);
+        Directory.CreateDirectory(paths.PhpMyAdminDir);
+        File.WriteAllText(Path.Combine(paths.PhpMyAdminDir, "index.php"), "<?php");
+
+        var gen = new ConfigGenerator(paths);
+        var cfg = new StackConfig { Ports = new PortSettings { HttpPort = 8080, MysqlPort = 3307, FastCgiPort = 9000 } };
+        var nginx = new InstalledRuntime(RuntimeKind.Nginx, "1.28.3", "win", Path.Combine(_tempRoot, "runtime", "nginx", "1.28.3"), "nginx");
+
+        gen.GeneratePhpMyAdminConfig(cfg);
+        gen.GenerateNginxConf(cfg, nginx);
+
+        var pmaInc = File.ReadAllText(Path.Combine(paths.PhpMyAdminDir, "config.inc.php"));
+        Assert.Contains("$cfg['Servers'][$i]['port'] = '3307';", pmaInc);
+        Assert.Contains("$cfg['Servers'][$i]['AllowNoPassword'] = true;", pmaInc);
+
+        var nginxText = File.ReadAllText(gen.NginxConfPath);
+        Assert.Contains("location ^~ /phpmyadmin/", nginxText);
+    }
 }

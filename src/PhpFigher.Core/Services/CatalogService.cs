@@ -398,6 +398,42 @@ public sealed partial class CatalogService
         return ("latest", "https://wordpress.org/latest.zip");
     }
 
+    public async Task<(string Version, string DownloadUrl, string? Sha256)> GetLatestPhpMyAdminAsync(CancellationToken ct = default)
+    {
+        var version = "5.2.3";
+        try
+        {
+            var json = await _download.GetStringAsync("https://www.phpmyadmin.net/home_page/version.json", ct: ct);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("version", out var v) && !string.IsNullOrWhiteSpace(v.GetString()))
+            {
+                version = v.GetString()!;
+            }
+        }
+        catch
+        {
+            // Fallback to known stable release
+        }
+
+        var url = $"https://files.phpmyadmin.net/phpMyAdmin/{version}/phpMyAdmin-{version}-all-languages.zip";
+        string? sha256 = null;
+        try
+        {
+            var shaText = await _download.GetStringAsync(url + ".sha256", ct: ct);
+            var token = shaText.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (token is { Length: 64 })
+            {
+                sha256 = token;
+            }
+        }
+        catch
+        {
+            // Optional checksum file
+        }
+
+        return (version, url, sha256);
+    }
+
     private static ArchiveFormat GetArchiveFormat(string fileName)
     {
         if (fileName.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase)) return ArchiveFormat.TarXz;

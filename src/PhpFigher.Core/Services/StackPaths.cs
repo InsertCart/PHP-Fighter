@@ -11,6 +11,7 @@ public sealed class StackPaths
     public string ConfigDir => Path.Combine(RootDir, "config");
     public string LogsDir => Path.Combine(RootDir, "logs");
     public string TempDir => Path.Combine(RootDir, "runtime", ".tmp");
+    public string PhpMyAdminDir => Path.Combine(RuntimeDir, "phpmyadmin");
     public string StackConfigPath => Path.Combine(ConfigDir, "stack.json");
     public string PidsDir => Path.Combine(LogsDir, "pids");
 

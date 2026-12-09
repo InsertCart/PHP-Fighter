@@ -136,17 +136,64 @@
     </section>
 
     <section class="card">
-      <h2>WordPress & Databases</h2>
+      <h2>WordPress & phpMyAdmin</h2>
       <div id="wpInfoMeta" class="meta" style="margin-bottom:8px;">Checking latest official WordPress release...</div>
       <label>Quick-Install WordPress into public/</label>
       <div class="row">
         <input id="wpSiteName" value="wordpress" placeholder="folder name e.g. mysite" />
         <button id="wpInstallBtn" class="primary" onclick="initWordPress()">Install WordPress</button>
       </div>
-      <label>Create MySQL Database</label>
+      <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>phpMyAdmin</strong> <span id="pmaStatusPill" class="pill">Checking...</span>
+          <div id="pmaMeta" class="meta" style="margin-top:4px;">Manage tables, SQL, imports & users visually</div>
+        </div>
+        <div class="row">
+          <button id="pmaInstallBtn" onclick="installPhpMyAdmin()">Install</button>
+          <a id="pmaOpenBtn" href="#" target="_blank" style="display:none"><button class="primary" type="button">Open</button></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>MySQL Databases</span>
+        <button onclick="loadDatabases()" style="padding:5px 10px;font-size:12px;">Refresh</button>
+      </h2>
       <div class="row">
-        <input id="dbNameInput" placeholder="database name (e.g. myapp)" />
-        <button onclick="createDb()">Create DB</button>
+        <input id="dbNameInput" placeholder="new database name (e.g. myapp)" />
+        <button class="primary" onclick="createDb()">Create DB</button>
+      </div>
+      <div id="dbList" class="catalog" style="max-height:190px;">
+        <div class="cat-item">Click "Refresh" (or create a DB) to view databases.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>MySQL Access & Passwords</span>
+        <span id="mysqlPassPill" class="pill">root: empty</span>
+      </h2>
+      <label>Set / Change MySQL <code>root</code> Password (leave blank for empty password)</label>
+      <div class="row">
+        <input id="rootPassInput" type="password" placeholder="new root password" />
+        <button onclick="setRootPassword()">Update Root</button>
+      </div>
+      <label>Create User & Grant Access</label>
+      <div class="row">
+        <input id="dbUserInput" placeholder="username" style="flex:1" />
+        <input id="dbHostInput" value="127.0.0.1" placeholder="host (127.0.0.1 / %)" style="flex:1" />
+      </div>
+      <div class="row" style="margin-top:6px">
+        <input id="dbUserPassInput" type="password" placeholder="password" style="flex:1" />
+        <select id="dbUserTargetDb" style="flex:1">
+          <option value="*">* (All databases)</option>
+        </select>
+        <button class="primary" onclick="createDbUser()">Grant</button>
+      </div>
+      <div id="dbUsersList" class="catalog" style="max-height:130px;">
+        <div class="cat-item">Users load when MySQL is running.</div>
       </div>
     </section>
 
@@ -303,6 +350,26 @@
         ? 'Sites in public/: ' + s.sites.map(site => `<a href="http://localhost:${s.config.ports.httpPort}/${site}/" target="_blank">/${site}/</a>`).join(' · ')
         : `Public path: ${s.publicDir}`;
       document.getElementById('sitesList').innerHTML = sitesHtml;
+
+      const rootPill = document.getElementById('mysqlPassPill');
+      rootPill.textContent = s.hasMysqlPassword ? 'root: password set' : 'root: empty (default)';
+      rootPill.className = 'pill ' + (s.hasMysqlPassword ? 'ok' : '');
+
+      const pmaPill = document.getElementById('pmaStatusPill');
+      const pmaOpen = document.getElementById('pmaOpenBtn');
+      const pmaInstallBtn = document.getElementById('pmaInstallBtn');
+      if (s.phpMyAdminInstalled) {
+        pmaPill.textContent = 'Installed';
+        pmaPill.className = 'pill ok';
+        pmaOpen.href = `http://localhost:${s.config.ports.httpPort}/phpmyadmin/`;
+        pmaOpen.style.display = 'inline-block';
+        pmaInstallBtn.textContent = 'Reinstall';
+      } else {
+        pmaPill.textContent = 'Not installed';
+        pmaPill.className = 'pill';
+        pmaOpen.style.display = 'none';
+        pmaInstallBtn.textContent = 'Install';
+      }
     }
 
     async function loadWordPressInfo() {
@@ -413,13 +480,110 @@
       } catch (e) { notify(e.message, true); }
     }
 
+    function esc(str) {
+      return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    async function loadPhpMyAdminInfo() {
+      try {
+        const info = await api('/api/phpmyadmin/info');
+        document.getElementById('pmaMeta').innerHTML =
+          `Latest: <strong>phpMyAdmin ${esc(info.version)}</strong> — <a href="${esc(info.downloadUrl)}" target="_blank">files.phpmyadmin.net</a>`;
+      } catch { /* optional */ }
+    }
+
+    async function installPhpMyAdmin() {
+      try {
+        const res = await api('/api/phpmyadmin/install', { method: 'POST' });
+        notify(`Downloading phpMyAdmin ${res.version}...`);
+        startPolling();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function loadDatabases() {
+      const box = document.getElementById('dbList');
+      const sysDbs = new Set(['information_schema', 'mysql', 'performance_schema', 'sys']);
+      try {
+        const data = await api('/api/db/list');
+        const dbs = data.databases || [];
+        box.innerHTML = dbs.map(db => {
+          const isSys = sysDbs.has(db);
+          return `<div class="cat-item">
+            <span><strong>${esc(db)}</strong> ${isSys ? '<span class="pill">system</span>' : ''}</span>
+            <span class="row">
+              ${isSys ? '' : `<button class="danger" style="padding:4px 9px;font-size:12px;" onclick="dropDb('${esc(db)}')">Drop</button>`}
+            </span>
+          </div>`;
+        }).join('') || '<div class="cat-item">No databases found.</div>';
+
+        const sel = document.getElementById('dbUserTargetDb');
+        const userDbs = dbs.filter(d => !sysDbs.has(d));
+        sel.innerHTML = `<option value="*">* (All databases)</option>` +
+          userDbs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+
+        await loadDbUsers();
+      } catch (e) {
+        box.innerHTML = `<div class="cat-item">${esc(e.message)}</div>`;
+      }
+    }
+
+    async function loadDbUsers() {
+      const box = document.getElementById('dbUsersList');
+      try {
+        const data = await api('/api/db/users');
+        const users = data.users || [];
+        box.innerHTML = users.map(u => `
+          <div class="cat-item">
+            <span><code>${esc(u.user)}@${esc(u.host)}</code></span>
+          </div>
+        `).join('') || '<div class="cat-item">No users listed.</div>';
+      } catch (e) {
+        box.innerHTML = `<div class="cat-item">${esc(e.message)}</div>`;
+      }
+    }
+
     async function createDb() {
       const name = document.getElementById('dbNameInput').value;
       try {
         notify(`Creating database '${name}'...`);
         const res = await api('/api/db/create', { method: 'POST', body: JSON.stringify({ name }) });
+        document.getElementById('dbNameInput').value = '';
         notify(`Database '${res.database}' created.`);
-        await refreshState();
+        await refreshState(false);
+        await loadDatabases();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function dropDb(name) {
+      if (!confirm(`Drop database '${name}'? All tables and data in it will be deleted.`)) return;
+      try {
+        await api('/api/db/drop', { method: 'POST', body: JSON.stringify({ name }) });
+        notify(`Dropped database '${name}'.`);
+        await loadDatabases();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function setRootPassword() {
+      const newPassword = document.getElementById('rootPassInput').value;
+      try {
+        await api('/api/db/password', { method: 'POST', body: JSON.stringify({ newPassword }) });
+        document.getElementById('rootPassInput').value = '';
+        notify(newPassword ? 'MySQL root password updated.' : 'MySQL root password cleared.');
+        await refreshState(false);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function createDbUser() {
+      const username = document.getElementById('dbUserInput').value;
+      const host = document.getElementById('dbHostInput').value || '127.0.0.1';
+      const password = document.getElementById('dbUserPassInput').value;
+      const database = document.getElementById('dbUserTargetDb').value;
+      try {
+        await api('/api/db/user', { method: 'POST', body: JSON.stringify({ username, host, password, database }) });
+        document.getElementById('dbUserInput').value = '';
+        document.getElementById('dbUserPassInput').value = '';
+        notify(`User '${username}@${host}' granted access on ${database}.`);
+        await loadDbUsers();
       } catch (e) { notify(e.message, true); }
     }
 
@@ -436,7 +600,15 @@
       } catch (e) { notify(e.message, true); }
     }
 
-    refreshState(true).then(() => { loadLogs(); loadWordPressInfo(); pollTask(); });
+    refreshState(true).then(() => {
+      loadLogs();
+      loadWordPressInfo();
+      loadPhpMyAdminInfo();
+      pollTask();
+      if (currentState && currentState.services.some(s => s.name === 'MySQL' && s.isRunning)) {
+        loadDatabases();
+      }
+    });
     setInterval(() => { refreshState(false).catch(() => {}); }, 4000);
   </script>
 </body>

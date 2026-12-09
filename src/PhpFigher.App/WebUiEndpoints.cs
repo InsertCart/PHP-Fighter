@@ -58,7 +58,19 @@ public static class WebUiEndpoints
                 os = PlatformInfo.CurrentOs.ToString(),
                 arch = PlatformInfo.ArchString,
                 vcRedistOk = PlatformInfo.HasWindowsVcRedist(),
-                config = cfg,
+                hasMysqlPassword = !string.IsNullOrEmpty(cfg.MysqlRootPassword),
+                phpMyAdminInstalled = runtime.IsPhpMyAdminInstalled(),
+                config = new
+                {
+                    cfg.PublicRoot,
+                    cfg.WebServer,
+                    cfg.ActivePhpVersion,
+                    cfg.ActiveMysqlVersion,
+                    cfg.ActiveApacheVersion,
+                    cfg.ActiveNginxVersion,
+                    cfg.Ports,
+                    cfg.PhpExtensions
+                },
                 installed,
                 services = statuses,
                 sites,
@@ -272,6 +284,143 @@ public static class WebUiEndpoints
             }
         });
 
+        app.MapGet("/api/db/list", async (StackServiceManager services, CancellationToken ct) =>
+        {
+            try
+            {
+                var dbs = await services.ListDatabasesAsync(ct);
+                return Results.Ok(new { databases = dbs });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapPost("/api/db/drop", async (DbCreateRequest req, StackServiceManager services, CancellationToken ct) =>
+        {
+            try
+            {
+                await services.DropDatabaseAsync(req.Name, ct);
+                return Results.Ok(new { dropped = req.Name });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapGet("/api/db/users", async (StackServiceManager services, CancellationToken ct) =>
+        {
+            try
+            {
+                var users = await services.ListMysqlUsersAsync(ct);
+                return Results.Ok(new
+                {
+                    users = users.Select(u => new { user = u.User, host = u.Host })
+                });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapPost("/api/db/password", async (DbPasswordRequest req, StackServiceManager services, CancellationToken ct) =>
+        {
+            try
+            {
+                await services.SetMysqlRootPasswordAsync(req.NewPassword ?? string.Empty, ct);
+                return Results.Ok(new { updated = true, hasPassword = !string.IsNullOrEmpty(req.NewPassword) });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapPost("/api/db/user", async (DbUserRequest req, StackServiceManager services, CancellationToken ct) =>
+        {
+            try
+            {
+                await services.CreateMysqlUserAsync(
+                    req.Username,
+                    req.Host ?? "127.0.0.1",
+                    req.Password ?? string.Empty,
+                    req.Database,
+                    ct);
+                return Results.Ok(new { created = req.Username });
+            }
+            catch (Exception ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapGet("/api/phpmyadmin/info", async (
+            CatalogService catalog,
+            RuntimeManager runtime,
+            StackConfigStore configStore,
+            CancellationToken ct) =>
+        {
+            var cfg = configStore.LoadOrCreate();
+            var (version, url, _) = await catalog.GetLatestPhpMyAdminAsync(ct);
+            return Results.Ok(new
+            {
+                installed = runtime.IsPhpMyAdminInstalled(),
+                version,
+                downloadUrl = url,
+                url = $"http://localhost:{cfg.Ports.HttpPort}/phpmyadmin/"
+            });
+        });
+
+        app.MapPost("/api/phpmyadmin/install", async (
+            CatalogService catalog,
+            RuntimeManager runtime,
+            ConfigGenerator configGen,
+            StackConfigStore configStore,
+            StackServiceManager services,
+            DownloadTaskTracker tracker,
+            CancellationToken ct) =>
+        {
+            var (version, url, sha) = await catalog.GetLatestPhpMyAdminAsync(ct);
+            if (!tracker.TryStart("Installing phpMyAdmin", $"phpMyAdmin {version}", url, out var jobId))
+            {
+                return Results.Conflict(new { error = "Another download/installation is already in progress." });
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var progress = new Progress<DownloadProgress>(p => tracker.ReportProgress(p));
+                    tracker.SetStage($"Downloading phpMyAdmin {version}...");
+                    await runtime.InstallPhpMyAdminAsync(url, sha, progress, CancellationToken.None);
+
+                    var cfg = configStore.LoadOrCreate();
+                    configGen.GeneratePhpMyAdminConfig(cfg);
+
+                    var webStatus = services.GetStatus()
+                        .FirstOrDefault(s => s.Name.Equals(cfg.WebServer.ToString(), StringComparison.OrdinalIgnoreCase));
+                    if (webStatus?.IsRunning == true)
+                    {
+                        tracker.SetStage($"Restarting {cfg.WebServer} to mount /phpmyadmin/...");
+                        await services.StopServiceAsync(cfg.WebServer.ToString(), null, CancellationToken.None);
+                        await services.StartServiceAsync(cfg.WebServer.ToString(), null, CancellationToken.None);
+                    }
+
+                    var pmaUrl = $"http://localhost:{cfg.Ports.HttpPort}/phpmyadmin/";
+                    tracker.Complete($"phpMyAdmin {version} ready at {pmaUrl}", pmaUrl);
+                }
+                catch (Exception ex)
+                {
+                    tracker.Fail(ex.Message);
+                }
+            }, CancellationToken.None);
+
+            return Results.Accepted("/api/tasks/current", new { jobId, version, sourceUrl = url });
+        });
+
         app.MapPost("/api/db/create", async (
             DbCreateRequest req,
             StackServiceManager services,
@@ -345,7 +494,7 @@ public static class WebUiEndpoints
                         var content = File.ReadAllText(sample)
                             .Replace("database_name_here", dbName)
                             .Replace("username_here", "root")
-                            .Replace("password_here", string.Empty)
+                            .Replace("password_here", cfg.MysqlRootPassword ?? string.Empty)
                             .Replace("localhost", $"127.0.0.1:{cfg.Ports.MysqlPort}");
                         File.WriteAllText(target, content);
                     }
@@ -413,5 +562,7 @@ public static class WebUiEndpoints
         int? MysqlPort,
         int? FastCgiPort);
     public sealed record DbCreateRequest(string Name);
+    public sealed record DbPasswordRequest(string? NewPassword);
+    public sealed record DbUserRequest(string Username, string? Host, string? Password, string? Database);
     public sealed record WpInitRequest(string? SiteName);
 }
