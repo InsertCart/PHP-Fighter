@@ -1,0 +1,130 @@
+<h1>PHP-Fighter: A Free, Open-Source Portable Alternative to XAMPP, Laragon &amp; WAMP</h1>
+
+<p><img src="https://raw.githubusercontent.com/InsertCart/PHP-Fighter/main/docs/logo.png" alt="PHP-Fighter Logo" /></p>
+
+<p>If you build PHP websites or WordPress projects locally, you have probably run into port conflicts on <code>80</code> or <code>3306</code>, stuck PHP versions, or clunky installers that modify your system environment. <strong>PHP-Fighter</strong> is a free, open-source, portable local web stack built for <strong>Windows, macOS, and Linux</strong> that lets you download official PHP and MySQL versions, switch between <strong>Apache</strong> and <strong>Nginx</strong>, customize ports, and launch WordPress or phpMyAdmin in minutes.</p>
+
+<p><img src="https://raw.githubusercontent.com/InsertCart/PHP-Fighter/main/docs/screenshots/01-overview.png" alt="PHP-Fighter Overview Dashboard" /></p>
+
+<h2>Why Developers Switch to PHP-Fighter</h2>
+
+<p>Unlike traditional local server bundles that lock you into one setup or one operating system, PHP-Fighter keeps everything self-contained inside a single portable folder (<code>runtime/</code>, <code>data/</code>, <code>config/</code>, <code>logs/</code>, and <code>public/</code>).</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Feature</th>
+      <th>PHP-Fighter</th>
+      <th>XAMPP</th>
+      <th>WAMP</th>
+      <th>Laragon</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Open-Source &amp; Free (MIT)</td>
+      <td>Yes</td>
+      <td>Yes</td>
+      <td>Yes</td>
+      <td>Free tier limited</td>
+    </tr>
+    <tr>
+      <td>Windows, macOS &amp; Linux</td>
+      <td>Yes</td>
+      <td>Yes</td>
+      <td>Windows only</td>
+      <td>Windows only</td>
+    </tr>
+    <tr>
+      <td>Download Any Official PHP &amp; MySQL Version Inside App</td>
+      <td>Yes</td>
+      <td>No</td>
+      <td>Add-ons</td>
+      <td>Manual ZIPs</td>
+    </tr>
+    <tr>
+      <td>Switch Apache &amp; Nginx Anytime</td>
+      <td>Yes</td>
+      <td>Apache only</td>
+      <td>Apache only</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>Built-in Port Conflict Detection &amp; Auto-Fix</td>
+      <td>Yes</td>
+      <td>Manual</td>
+      <td>Manual</td>
+      <td>Manual</td>
+    </tr>
+    <tr>
+      <td>Per-Version php.ini &amp; VHost Editor</td>
+      <td>Yes</td>
+      <td>Manual</td>
+      <td>Manual</td>
+      <td>Manual</td>
+    </tr>
+    <tr>
+      <td>1-Click WordPress &amp; phpMyAdmin</td>
+      <td>Yes</td>
+      <td>Manual</td>
+      <td>Manual</td>
+      <td>Yes</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Key Features at a Glance</h2>
+
+<h3>1. Switch Between Apache and Nginx Effortlessly</h3>
+
+<p>Run your local projects on <strong>Apache</strong> (<code>mod_php</code> or FastCGI) or <strong>Nginx</strong> (FastCGI / <code>php-fpm</code>) without rebuilding your machine. Switch servers, pick your PHP or MySQL version, and change HTTP (<code>8080</code>), MySQL (<code>3307</code>), or FastCGI (<code>9000</code>) ports directly from the browser dashboard or CLI.</p>
+
+<p><img src="https://raw.githubusercontent.com/InsertCart/PHP-Fighter/main/docs/screenshots/02-versions-ports.png" alt="PHP-Fighter Versions and Ports" /></p>
+
+<h3>2. Built-in WordPress, MySQL &amp; phpMyAdmin Management</h3>
+
+<p>Stop wrestling with manual database setup. From the <strong>Databases &amp; WordPress</strong> tab, you can view, create, and drop MySQL databases, update the <code>root</code> password, create scoped database users, install the latest official <strong>WordPress</strong> release straight into <code>public/</code>, and launch <strong>phpMyAdmin</strong> at <code>/phpmyadmin/</code>.</p>
+
+<p><img src="https://raw.githubusercontent.com/InsertCart/PHP-Fighter/main/docs/screenshots/03-databases-wordpress.png" alt="PHP-Fighter Databases and WordPress" /></p>
+
+<h3>3. Direct Config &amp; Virtual Host Editing</h3>
+
+<p>Need to tweak <code>upload_max_filesize</code> in <code>php.ini</code> or add a custom local domain in <code>httpd-vhosts.conf</code> or <code>nginx-vhosts.conf</code>? Each installed PHP version keeps its own <code>php.ini</code> preserved across restarts, and you can edit configs directly in the dashboard or open their exact folder location in one click.</p>
+
+<h2>Supported Platforms &amp; Launchers</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Platform</th>
+      <th>How to Start</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Windows</td>
+      <td>Double-click <code>phpfigher.exe</code> or <code>Start-PhpFigher.bat</code></td>
+    </tr>
+    <tr>
+      <td>macOS</td>
+      <td>Run <code>chmod +x Start-PhpFigher.command</code> and double-click it</td>
+    </tr>
+    <tr>
+      <td>Linux</td>
+      <td>Run <code>chmod +x start-phpfigher.sh &amp;&amp; ./start-phpfigher.sh</code></td>
+    </tr>
+    <tr>
+      <td>From Source</td>
+      <td><code>dotnet run --project src/PhpFigher.App</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Get PHP-Fighter (Free &amp; MIT Licensed)</h2>
+
+<p>PHP-Fighter is open-source under the MIT License. Download the source, explore the documentation, or contribute on GitHub:</p>
+
+<ul>
+  <li><strong>GitHub Repository:</strong> <a href="https://github.com/InsertCart/PHP-Fighter">https://github.com/InsertCart/PHP-Fighter</a></li>
+  <li><strong>License:</strong> MIT</li>
+</ul>
