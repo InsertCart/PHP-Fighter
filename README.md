@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.png" alt="PHP-Fighter Logo" width="140" />
+
 # PHP-Fighter
 
 **Free, Open-Source, Portable Alternative to XAMPP, Laragon, WAMP & MAMP**
