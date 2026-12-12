@@ -1,0 +1,163 @@
+name: Auto Tag and Release
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type (major, minor, patch)'
+        required: false
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-tag:
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore, Build, and Test
+        run: |
+          dotnet restore PhpFigher.sln
+          dotnet build PhpFigher.sln --no-restore -c Release
+          dotnet test PhpFigher.sln --no-build -c Release
+
+      - name: Compute and Push Next Version Tag
+        id: tag
+        shell: bash
+        run: |
+          COMMIT_MSG=$(git log -1 --pretty=%B)
+          if [[ "$COMMIT_MSG" == *"[skip release]"* ]]; then
+            echo "Skipping release due to [skip release] in commit message."
+            exit 0
+          fi
+
+          EXISTING=$(git tag --points-at HEAD "v*" | head -n 1)
+          if [ -n "$EXISTING" ]; then
+            echo "HEAD already tagged as $EXISTING, skipping."
+            exit 0
+          fi
+
+          LATEST=$(git tag --list "v[0-9]*.[0-9]*.[0-9]*" --sort=-v:refname | head -n 1)
+          if [ -z "$LATEST" ]; then
+            NEXT_TAG="v1.0.0"
+          else
+            VER="${LATEST#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
+            BUMP="${{ github.event.inputs.bump || 'patch' }}"
+            if [ "$BUMP" = "major" ]; then
+              MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+            elif [ "$BUMP" = "minor" ]; then
+              MINOR=$((MINOR + 1)); PATCH=0
+            else
+              PATCH=$((PATCH + 1))
+            fi
+            NEXT_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$NEXT_TAG"
+          git push origin "$NEXT_TAG"
+          echo "tag=$NEXT_TAG" >> "$GITHUB_OUTPUT"
+
+  build-artifacts:
+    needs: test-and-tag
+    if: needs.test-and-tag.outputs.tag != ''
+    strategy:
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+            archive_name: PHP-Fighter-${{ needs.test-and-tag.outputs.tag }}-win-x64.zip
+          - rid: osx-arm64
+            os: macos-latest
+            archive_name: PHP-Fighter-${{ needs.test-and-tag.outputs.tag }}-macos-arm64.tar.gz
+          - rid: osx-x64
+            os: macos-latest
+            archive_name: PHP-Fighter-${{ needs.test-and-tag.outputs.tag }}-macos-x64.tar.gz
+          - rid: linux-x64
+            os: ubuntu-latest
+            archive_name: PHP-Fighter-${{ needs.test-and-tag.outputs.tag }}-linux-x64.tar.gz
+          - rid: linux-arm64
+            os: ubuntu-latest
+            archive_name: PHP-Fighter-${{ needs.test-and-tag.outputs.tag }}-linux-arm64.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish Windows Package
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $stage = "release-stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          dotnet publish src/PhpFigher.App/PhpFigher.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o $stage
+          dotnet publish src/PhpFigher.Desktop/PhpFigher.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o $stage
+          Copy-Item Start-PhpFigher.bat, README.md, LICENSE $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath "${{ matrix.archive_name }}" -Force
+
+      - name: Publish macOS / Linux Package
+        if: matrix.rid != 'win-x64'
+        shell: bash
+        run: |
+          STAGE="release-stage"
+          mkdir -p "$STAGE"
+          dotnet publish src/PhpFigher.App/PhpFigher.App.csproj -c Release -r "${{ matrix.rid }}" --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:AssemblyName=phpfigher -o "$STAGE"
+          cp README.md LICENSE "$STAGE/"
+          if [[ "${{ matrix.rid }}" == osx-* ]]; then
+            cp Start-PhpFigher.command "$STAGE/"
+            chmod +x "$STAGE/phpfigher" "$STAGE/Start-PhpFigher.command"
+          else
+            cp start-phpfigher.sh "$STAGE/"
+            chmod +x "$STAGE/phpfigher" "$STAGE/start-phpfigher.sh"
+          fi
+          tar -czf "${{ matrix.archive_name }}" -C "$STAGE" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive_name }}
+          path: ${{ matrix.archive_name }}
+
+  publish-release:
+    needs: [ test-and-tag, build-artifacts ]
+    if: needs.test-and-tag.outputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.test-and-tag.outputs.tag }}"
+          gh release create "$TAG" dist/* \
+            --title "PHP-Fighter $TAG" \
+            --generate-notes

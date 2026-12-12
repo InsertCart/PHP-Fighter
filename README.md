@@ -21,6 +21,7 @@ Run **Apache or Nginx**, **any PHP version**, **MySQL**, **WordPress**, and **ph
 <p>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-2563eb?style=flat-square" alt="Windows macOS Linux" />
   <img src="https://img.shields.io/badge/License-MIT-16a34a?style=flat-square" alt="MIT License" />
+  <a href="https://github.com/InsertCart/PHP-Fighter/releases/latest"><img src="https://img.shields.io/github/v/release/InsertCart/PHP-Fighter?style=flat-square&color=2563eb" alt="Latest Release" /></a>
   <a href="docs/index.html"><img src="https://img.shields.io/badge/Docs-HTML%20User%20Guide-0284c7?style=flat-square" alt="HTML Documentation" /></a>
 </p>
 
