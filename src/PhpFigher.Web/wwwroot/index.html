@@ -367,6 +367,7 @@
           </div>
           <div class="row" style="margin-top:16px">
             <button class="primary" onclick="saveConfig()">Apply Configuration</button>
+            <button onclick="useDirectLocalhost()">Use Port 80 (http://localhost)</button>
             <button onclick="suggestPorts()">Auto-Fix Conflicts</button>
           </div>
         </section>
@@ -619,6 +620,10 @@
       pollTimer = setInterval(pollTask, 300);
     }
 
+    function siteBaseUrl(port) {
+      return Number(port) === 80 ? 'http://localhost' : `http://localhost:${port}`;
+    }
+
     async function refreshState(syncFormInputs = true) {
       const s = await api('/api/state');
       currentState = s;
@@ -631,7 +636,8 @@
         vc.style.display = 'none';
       }
 
-      document.getElementById('openSiteBtn').href = `http://localhost:${s.config.ports.httpPort}/`;
+      const baseHttpUrl = siteBaseUrl(s.config.ports.httpPort);
+      document.getElementById('openSiteBtn').href = `${baseHttpUrl}/`;
       document.getElementById('publicFullPath').textContent = s.publicDir;
 
       if (syncFormInputs || !configInputsInitialized) {
@@ -669,7 +675,7 @@
 
       document.getElementById('sitesList').innerHTML = s.sites.length
         ? s.sites.map(site =>
-            `<a class="site-chip" href="http://localhost:${s.config.ports.httpPort}/${encodeURIComponent(site)}/" target="_blank">/${esc(site)}/</a>`
+            `<a class="site-chip" href="${baseHttpUrl}/${encodeURIComponent(site)}/" target="_blank">/${esc(site)}/</a>`
           ).join('')
         : '<span class="meta">No folders inside public/ yet.</span>';
 
@@ -681,7 +687,7 @@
       const pmaOpen = document.getElementById('pmaOpenBtn');
       const headerPma = document.getElementById('headerPmaBtn');
       const pmaInstallBtn = document.getElementById('pmaInstallBtn');
-      const pmaUrl = `http://localhost:${s.config.ports.httpPort}/phpmyadmin/`;
+      const pmaUrl = `${baseHttpUrl}/phpmyadmin/`;
 
       if (s.phpMyAdminInstalled) {
         pmaPill.textContent = 'Installed';
@@ -727,6 +733,11 @@
         notify('Configuration saved. Restart running services to apply.');
         await refreshState(true);
       } catch (e) { notify(e.message, true); }
+    }
+
+    function useDirectLocalhost() {
+      document.getElementById('httpPortInput').value = 80;
+      saveConfig();
     }
 
     async function suggestPorts() {

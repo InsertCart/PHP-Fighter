@@ -1,6 +1,6 @@
-using System.Diagnostics;
 using PhpFigher.App;
 using PhpFigher.Core.Services;
+using PhpFigher.Web;
 
 var paths = StackPaths.Discover();
 var configStore = new StackConfigStore(paths);
@@ -33,64 +33,26 @@ for (var i = 0; i < args.Length - 1; i++)
 
 var panelUrl = $"http://127.0.0.1:{uiPort}/";
 
-// If panel is already running on this port, just open the browser to it and exit cleanly.
 if (!PortManager.IsPortAvailable(uiPort))
 {
     if (!noOpen)
     {
-        OpenBrowser(panelUrl);
+        ConfigFileHelper.OpenUrlInBrowser(panelUrl);
     }
-    Console.WriteLine($"phpfigher Control Panel is already running at {panelUrl}");
+    Console.WriteLine($"PHP-Fighter Control Panel is already running at {panelUrl}");
     return 0;
 }
 
-var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls($"http://127.0.0.1:{uiPort}");
-
-builder.Services.AddSingleton(paths);
-builder.Services.AddSingleton(configStore);
-builder.Services.AddSingleton(download);
-builder.Services.AddSingleton(catalog);
-builder.Services.AddSingleton(runtime);
-builder.Services.AddSingleton(configGen);
-builder.Services.AddSingleton(services);
-builder.Services.AddSingleton<DownloadTaskTracker>();
-
-var app = builder.Build();
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok", root = paths.RootDir }));
-app.MapControlPanel();
+var app = ControlPanelHost.BuildWebApp(args, uiPort, paths, configStore, download, catalog, runtime, configGen, services);
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {
-    Console.WriteLine($"phpfigher Control Panel running at {panelUrl}");
+    Console.WriteLine($"PHP-Fighter Control Panel running at {panelUrl}");
     if (!noOpen)
     {
-        OpenBrowser(panelUrl);
+        ConfigFileHelper.OpenUrlInBrowser(panelUrl);
     }
 });
 
 await app.RunAsync();
 return 0;
-
-static void OpenBrowser(string url)
-{
-    try
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            Process.Start("open", url);
-        }
-        else
-        {
-            Process.Start("xdg-open", url);
-        }
-    }
-    catch
-    {
-        // Ignore if running in headless environment
-    }
-}

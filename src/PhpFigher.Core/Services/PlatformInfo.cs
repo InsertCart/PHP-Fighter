@@ -29,6 +29,17 @@ public static class PlatformInfo
 
     public static string ToUnixPath(string path) => path.Replace('\\', '/');
 
+    public static string FormatLocalHttpUrl(int port, string path = "")
+    {
+        var baseUrl = port == 80 ? "http://localhost" : $"http://localhost:{port}";
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return baseUrl + "/";
+        }
+
+        return $"{baseUrl}/{path.TrimStart('/')}";
+    }
+
     /// <summary>
     /// Checks whether the Windows Visual C++ 2015-2022/VS18 Redistributable (x64) runtime DLL is present.
     /// Always returns true on non-Windows platforms.

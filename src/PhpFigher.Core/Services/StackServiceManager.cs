@@ -619,7 +619,7 @@ public sealed class StackServiceManager
         {
             WritePid("nginx.pid", proc.Id);
         }
-        log?.Invoke($"Nginx ready at http://localhost:{config.Ports.HttpPort}");
+        log?.Invoke($"Nginx ready at {PlatformInfo.FormatLocalHttpUrl(config.Ports.HttpPort)}");
     }
 
     private async Task StartApacheAsync(StackConfig config, InstalledRuntime apache, InstalledRuntime php, Action<string>? log, CancellationToken ct)
@@ -643,7 +643,7 @@ public sealed class StackServiceManager
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Apache httpd.");
         WritePid("httpd.pid", proc.Id);
         await WaitForPortAsync(config.Ports.HttpPort, "Apache", proc, TimeSpan.FromSeconds(12), ct);
-        log?.Invoke($"Apache ready at http://localhost:{config.Ports.HttpPort}");
+        log?.Invoke($"Apache ready at {PlatformInfo.FormatLocalHttpUrl(config.Ports.HttpPort)}");
     }
 
     public InstalledRuntime? ResolvePhpForWebServer(StackConfig config)

@@ -7,6 +7,7 @@ obj/
 artifacts/
 *.pdb
 /phpfigher.exe
+/phpfigher-cli.exe
 /phpfigher
 /web.config
 /appsettings.json

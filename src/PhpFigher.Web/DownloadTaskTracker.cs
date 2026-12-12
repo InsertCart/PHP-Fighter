@@ -1,6 +1,6 @@
 using PhpFigher.Core.Services;
 
-namespace PhpFigher.App;
+namespace PhpFigher.Web;
 
 public sealed class DownloadTaskStatus
 {
@@ -68,16 +68,6 @@ public sealed class DownloadTaskTracker
                 Succeeded = false
             };
             return true;
-        }
-    }
-
-    public void UpdateMeta(string version, string sourceUrl, string stage)
-    {
-        lock (_lock)
-        {
-            _current.Version = version;
-            _current.SourceUrl = sourceUrl;
-            _current.Stage = stage;
         }
     }
 

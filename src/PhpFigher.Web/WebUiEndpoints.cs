@@ -1,9 +1,11 @@
-using System.Diagnostics;
 using System.Reflection;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
 using PhpFigher.Core.Models;
 using PhpFigher.Core.Services;
 
-namespace PhpFigher.App;
+namespace PhpFigher.Web;
 
 public static class WebUiEndpoints
 {
@@ -412,7 +414,7 @@ public static class WebUiEndpoints
                         await services.StartServiceAsync(cfg.WebServer.ToString(), null, CancellationToken.None);
                     }
 
-                    var pmaUrl = $"http://localhost:{cfg.Ports.HttpPort}/phpmyadmin/";
+                    var pmaUrl = PlatformInfo.FormatLocalHttpUrl(cfg.Ports.HttpPort, "phpmyadmin/");
                     tracker.Complete($"phpMyAdmin {version} ready at {pmaUrl}", pmaUrl);
                 }
                 catch (Exception ex)
@@ -502,7 +504,7 @@ public static class WebUiEndpoints
                         File.WriteAllText(target, content);
                     }
 
-                    var siteUrl = $"http://localhost:{cfg.Ports.HttpPort}/{siteName}/";
+                    var siteUrl = PlatformInfo.FormatLocalHttpUrl(cfg.Ports.HttpPort, $"{siteName}/");
                     tracker.Complete($"WordPress {wpVersion} ready at {siteUrl}", siteUrl);
                 }
                 catch (Exception ex)
@@ -549,7 +551,7 @@ public static class WebUiEndpoints
             StackServiceManager services) =>
         {
             services.RegenerateServerConfigs();
-            var files = BuildConfigFileList(paths, configStore, runtime, configGen, services);
+            var files = ConfigFileHelper.BuildConfigFileList(paths, configStore, runtime, configGen, services);
             var cfg = configStore.LoadOrCreate();
             return Results.Ok(new
             {
@@ -567,7 +569,7 @@ public static class WebUiEndpoints
             ConfigGenerator configGen,
             StackServiceManager services) =>
         {
-            var entry = BuildConfigFileList(paths, configStore, runtime, configGen, services)
+            var entry = ConfigFileHelper.BuildConfigFileList(paths, configStore, runtime, configGen, services)
                 .FirstOrDefault(f => f.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
             if (entry is null)
             {
@@ -592,7 +594,7 @@ public static class WebUiEndpoints
             ConfigGenerator configGen,
             StackServiceManager services) =>
         {
-            var entry = BuildConfigFileList(paths, configStore, runtime, configGen, services)
+            var entry = ConfigFileHelper.BuildConfigFileList(paths, configStore, runtime, configGen, services)
                 .FirstOrDefault(f => f.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
             if (entry is null)
             {
@@ -633,7 +635,7 @@ public static class WebUiEndpoints
                     break;
             }
 
-            var entry = BuildConfigFileList(paths, configStore, runtime, configGen, services)
+            var entry = ConfigFileHelper.BuildConfigFileList(paths, configStore, runtime, configGen, services)
                 .First(f => f.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
             var content = File.Exists(entry.Path) ? File.ReadAllText(entry.Path) : string.Empty;
             return Results.Ok(new { entry.Id, entry.Label, entry.Path, content });
@@ -701,7 +703,7 @@ public static class WebUiEndpoints
                 string? targetPath = null;
                 if (!string.IsNullOrWhiteSpace(req.ConfigId))
                 {
-                    var entry = BuildConfigFileList(paths, configStore, runtime, configGen, services)
+                    var entry = ConfigFileHelper.BuildConfigFileList(paths, configStore, runtime, configGen, services)
                         .FirstOrDefault(f => f.Id.Equals(req.ConfigId, StringComparison.OrdinalIgnoreCase));
                     if (entry is not null)
                     {
@@ -726,7 +728,7 @@ public static class WebUiEndpoints
                     return Results.BadRequest(new { error = "Target path is invalid or outside PHP-Fighter workspace." });
                 }
 
-                OpenPathOnHost(targetPath, string.Equals(req.Mode, "edit", StringComparison.OrdinalIgnoreCase));
+                ConfigFileHelper.OpenPathOnHost(targetPath, string.Equals(req.Mode, "edit", StringComparison.OrdinalIgnoreCase));
                 return Results.Ok(new { opened = targetPath });
             }
             catch (Exception ex)
@@ -765,84 +767,4 @@ public static class WebUiEndpoints
     public sealed record ConfigContentRequest(string? Content);
     public sealed record AddVhostRequest(string Domain, string? Folder);
     public sealed record OpenLocationRequest(string? ConfigId, string? Path, string? Mode);
-
-    private sealed record ConfigFileEntry(string Id, string Label, string Path);
-
-    private static List<ConfigFileEntry> BuildConfigFileList(
-        StackPaths paths,
-        StackConfigStore configStore,
-        RuntimeManager runtime,
-        ConfigGenerator configGen,
-        StackServiceManager services)
-    {
-        var cfg = configStore.LoadOrCreate();
-        var php = services.ResolvePhpForWebServer(cfg);
-        var phpLabel = php is not null
-            ? $"PHP {php.Version} ({php.Variant}) — php.ini"
-            : "PHP (php.ini)";
-        var phpIniPath = php is not null
-            ? configGen.GetPhpIniPath(php)
-            : configGen.PhpIniPath;
-
-        var list = new List<ConfigFileEntry>
-        {
-            new("php-ini", phpLabel, phpIniPath),
-            new("httpd-conf", "Apache (httpd.conf)", configGen.HttpdConfPath),
-            new("httpd-vhosts", "Apache VHosts (httpd-vhosts.conf)", configGen.HttpdVhostsPath),
-            new("nginx-conf", "Nginx (nginx.conf)", configGen.NginxConfPath),
-            new("nginx-vhosts", "Nginx VHosts (nginx-vhosts.conf)", configGen.NginxVhostsPath),
-            new("my-ini", "MySQL (my.ini)", configGen.MyIniPath)
-        };
-
-        if (runtime.IsPhpMyAdminInstalled())
-        {
-            list.Add(new("phpmyadmin", "phpMyAdmin (config.inc.php)", Path.Combine(paths.PhpMyAdminDir, "config.inc.php")));
-        }
-
-        return list;
-    }
-
-    private static void OpenPathOnHost(string targetPath, bool openFileInEditor)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            if (openFileInEditor && File.Exists(targetPath))
-            {
-                Process.Start(new ProcessStartInfo(targetPath) { UseShellExecute = true });
-                return;
-            }
-
-            if (File.Exists(targetPath))
-            {
-                Process.Start("explorer.exe", $"/select,\"{targetPath}\"");
-                return;
-            }
-
-            Directory.CreateDirectory(targetPath);
-            Process.Start("explorer.exe", $"\"{targetPath}\"");
-            return;
-        }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            if (openFileInEditor && File.Exists(targetPath))
-            {
-                Process.Start("open", $"\"{targetPath}\"");
-            }
-            else if (File.Exists(targetPath))
-            {
-                Process.Start("open", $"-R \"{targetPath}\"");
-            }
-            else
-            {
-                Directory.CreateDirectory(targetPath);
-                Process.Start("open", $"\"{targetPath}\"");
-            }
-            return;
-        }
-
-        var dir = File.Exists(targetPath) ? Path.GetDirectoryName(targetPath)! : targetPath;
-        Directory.CreateDirectory(dir);
-        Process.Start("xdg-open", openFileInEditor && File.Exists(targetPath) ? targetPath : dir);
-    }
 }

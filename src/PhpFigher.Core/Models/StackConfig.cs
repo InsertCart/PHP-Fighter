@@ -11,7 +11,7 @@ public enum WebServerType
 
 public sealed class PortSettings
 {
-    public int HttpPort { get; set; } = 8080;
+    public int HttpPort { get; set; } = OperatingSystem.IsWindows() ? 80 : 8080;
     public int HttpsPort { get; set; } = 8443;
     public int MysqlPort { get; set; } = 3307;
     public int FastCgiPort { get; set; } = 9000;

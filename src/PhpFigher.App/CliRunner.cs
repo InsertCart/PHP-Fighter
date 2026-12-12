@@ -437,14 +437,14 @@ public sealed class CliRunner
             Console.WriteLine($"Generated {wpConfig} pointing to 127.0.0.1:{cfg.Ports.MysqlPort} (db: {dbName}).");
         }
 
-        Console.WriteLine($"Open: http://localhost:{cfg.Ports.HttpPort}/{siteName}/");
+        Console.WriteLine($"Open: {PlatformInfo.FormatLocalHttpUrl(cfg.Ports.HttpPort, $"{siteName}/")}");
         return 0;
     }
 
     private void PrintStatus()
     {
         var cfg = _configStore.LoadOrCreate();
-        Console.WriteLine($"Stack URL: http://localhost:{cfg.Ports.HttpPort}  |  Public: {_paths.ResolvePublicDir(cfg.PublicRoot)}");
+        Console.WriteLine($"Stack URL: {PlatformInfo.FormatLocalHttpUrl(cfg.Ports.HttpPort)}  |  Public: {_paths.ResolvePublicDir(cfg.PublicRoot)}");
         foreach (var s in _services.GetStatus())
         {
             var state = s.IsRunning ? $"RUNNING (PID {s.ProcessId})" : "STOPPED";
