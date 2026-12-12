@@ -22,16 +22,16 @@ public sealed class MainForm : Form
     private readonly ComboBox _webServerCombo;
 
     private readonly Label _webBadge = CreateBadge();
-    private readonly Label _webInfo = new() { AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139) };
-    private readonly Button _webToggleBtn = CreateSmallButton("Start");
+    private readonly Label _webInfo = new() { AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139), Margin = new Padding(0, 4, 0, 0) };
+    private readonly Button _webToggleBtn = CreateRowButton("Start");
 
     private readonly Label _mysqlBadge = CreateBadge();
-    private readonly Label _mysqlInfo = new() { AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139) };
-    private readonly Button _mysqlToggleBtn = CreateSmallButton("Start");
+    private readonly Label _mysqlInfo = new() { AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139), Margin = new Padding(0, 4, 0, 0) };
+    private readonly Button _mysqlToggleBtn = CreateRowButton("Start");
 
     private readonly Label _phpBadge = CreateBadge();
-    private readonly Label _phpInfo = new() { AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139) };
-    private readonly Button _phpToggleBtn = CreateSmallButton("Start");
+    private readonly Label _phpInfo = new() { AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139), Margin = new Padding(0, 4, 0, 0) };
+    private readonly Button _phpToggleBtn = CreateRowButton("Start");
 
     private bool _allowExit;
     private bool _shownTrayTip;
@@ -56,132 +56,221 @@ public sealed class MainForm : Form
         var appIcon = LoadEmbeddedIcon();
         Icon = appIcon;
         Text = "PHP-Fighter Control Panel";
-        ClientSize = new Size(640, 415);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        MinimumSize = new Size(720, 480);
+        ClientSize = new Size(800, 490);
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(244, 246, 249);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
 
-        // Header panel
-        var header = new Panel
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            BackColor = BackColor,
+            Padding = new Padding(0)
+        };
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // Header
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));  // Services Card
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // Bottom Toolbar
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // Status Strip
+
+        // 1. Header
+        var header = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 64,
+            AutoSize = true,
+            ColumnCount = 2,
             BackColor = Color.White,
-            Padding = new Padding(16, 10, 16, 10)
+            Padding = new Padding(16, 12, 16, 12),
+            Margin = new Padding(0)
         };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.Paint += (_, e) => e.Graphics.DrawLine(new Pen(Color.FromArgb(226, 232, 240)), 0, header.Height - 1, header.Width, header.Height - 1);
 
+        var brandStack = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            AutoSize = true,
+            WrapContents = false,
+            Margin = new Padding(0)
+        };
         var titleLbl = new Label
         {
             Text = "PHP-Fighter",
-            Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42),
             AutoSize = true,
-            Location = new Point(16, 10)
+            Margin = new Padding(0, 0, 0, 2)
         };
-
         _urlLinkLabel = new Label
         {
             Text = "http://localhost/",
             ForeColor = Color.FromArgb(37, 99, 235),
             Cursor = Cursors.Hand,
             AutoSize = true,
-            Location = new Point(18, 36)
+            UseMnemonic = false,
+            Margin = new Padding(0)
         };
         _urlLinkLabel.Click += (_, _) => OpenCurrentSite();
+        brandStack.Controls.AddRange([titleLbl, _urlLinkLabel]);
 
-        var startAllBtn = CreateActionButton("Start All", Color.FromArgb(22, 163, 74), Color.White, 340, 16, 86);
+        var headerActions = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(8, 4, 0, 0)
+        };
+        var startAllBtn = CreateActionButton("Start All", Color.FromArgb(22, 163, 74), Color.White);
         startAllBtn.Click += async (_, _) => await RunActionAsync("Starting all services...", () => _services.StartAllAsync(SetStatus));
 
-        var stopAllBtn = CreateActionButton("Stop All", Color.White, Color.FromArgb(185, 28, 28), 432, 16, 82);
+        var stopAllBtn = CreateActionButton("Stop All", Color.White, Color.FromArgb(185, 28, 28));
         stopAllBtn.Click += async (_, _) => await RunActionAsync("Stopping all services...", () => _services.StopAllAsync(SetStatus));
 
-        var webDashBtn = CreateActionButton("Web Panel", Color.FromArgb(37, 99, 235), Color.White, 520, 16, 104);
+        var webDashBtn = CreateActionButton("Web Panel", Color.FromArgb(37, 99, 235), Color.White);
         webDashBtn.Click += (_, _) => OpenWebDashboard();
 
-        header.Controls.AddRange([titleLbl, _urlLinkLabel, startAllBtn, stopAllBtn, webDashBtn]);
+        headerActions.Controls.AddRange([startAllBtn, stopAllBtn, webDashBtn]);
+        header.Controls.Add(brandStack, 0, 0);
+        header.Controls.Add(headerActions, 1, 0);
 
-        // Services Card
-        var card = new Panel
+        // 2. Services Card Wrapper
+        var cardMarginHost = new Panel
         {
-            BackColor = Color.White,
-            Location = new Point(16, 78),
-            Size = new Size(608, 242),
-            BorderStyle = BorderStyle.FixedSingle
+            Dock = DockStyle.Fill,
+            Padding = new Padding(16, 14, 16, 8)
         };
+        var card = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            BackColor = Color.White,
+            Padding = new Padding(14),
+            CellBorderStyle = TableLayoutPanelCellBorderStyle.None
+        };
+        card.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Color.FromArgb(226, 232, 240));
+            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+        };
+        card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        card.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
+        card.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
+        card.RowStyles.Add(new RowStyle(SizeType.Percent, 33.34f));
+
+        var cardTop = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 2,
+            Margin = new Padding(0, 0, 0, 10)
+        };
+        cardTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        cardTop.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         var cardHeader = new Label
         {
             Text = "Services",
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42),
-            Location = new Point(14, 12),
-            AutoSize = true
+            Anchor = AnchorStyles.Left,
+            AutoSize = true,
+            Margin = new Padding(0, 4, 0, 0)
         };
 
+        var wsFlow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0)
+        };
         var wsLbl = new Label
         {
             Text = "Web Server:",
             ForeColor = Color.FromArgb(100, 116, 139),
-            Location = new Point(386, 14),
-            AutoSize = true
+            AutoSize = true,
+            Margin = new Padding(0, 6, 8, 0)
         };
         _webServerCombo = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(468, 10),
-            Width = 122
+            Width = 135,
+            Margin = new Padding(0)
         };
         _webServerCombo.Items.AddRange(["Nginx", "Apache"]);
         _webServerCombo.SelectedIndexChanged += (_, _) => OnWebServerChanged();
+        wsFlow.Controls.AddRange([wsLbl, _webServerCombo]);
 
-        card.Controls.AddRange([cardHeader, wsLbl, _webServerCombo]);
+        cardTop.Controls.Add(cardHeader, 0, 0);
+        cardTop.Controls.Add(wsFlow, 1, 0);
 
-        // Service Row 1: Web Server (Apache/Nginx)
-        var webRow = CreateServiceRow(46, "Web Server", _webBadge, _webInfo, _webToggleBtn,
+        var webRow = CreateServiceRow("Web Server", _webBadge, _webInfo, _webToggleBtn,
             () => ToggleServiceAsync(_configStore.LoadOrCreate().WebServer.ToString()),
             btn => ShowConfigMenu(btn, ["httpd-conf", "httpd-vhosts", "nginx-conf", "nginx-vhosts"]));
 
-        // Service Row 2: MySQL
-        var mysqlRow = CreateServiceRow(108, "MySQL", _mysqlBadge, _mysqlInfo, _mysqlToggleBtn,
+        var mysqlRow = CreateServiceRow("MySQL", _mysqlBadge, _mysqlInfo, _mysqlToggleBtn,
             () => ToggleServiceAsync("MySQL"),
             btn => ShowConfigMenu(btn, ["my-ini", "phpmyadmin"]));
 
-        // Service Row 3: PHP
-        var phpRow = CreateServiceRow(170, "PHP", _phpBadge, _phpInfo, _phpToggleBtn,
+        var phpRow = CreateServiceRow("PHP", _phpBadge, _phpInfo, _phpToggleBtn,
             () => ToggleServiceAsync("PHP FastCGI"),
             btn => ShowConfigMenu(btn, ["php-ini"]));
 
-        card.Controls.AddRange([webRow, mysqlRow, phpRow]);
+        card.Controls.Add(cardTop, 0, 0);
+        card.Controls.Add(webRow, 0, 1);
+        card.Controls.Add(mysqlRow, 0, 2);
+        card.Controls.Add(phpRow, 0, 3);
+        cardMarginHost.Controls.Add(card);
 
-        // Bottom Toolbar
-        var publicBtn = CreateActionButton("Open public/ Folder", Color.White, Color.FromArgb(15, 23, 42), 16, 334, 146);
+        // 3. Bottom Toolbar (auto-wraps cleanly when resized narrow)
+        var bottomBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            WrapContents = true,
+            Padding = new Padding(16, 4, 16, 6),
+            Margin = new Padding(0)
+        };
+        var publicBtn = CreateActionButton("Open public/ Folder", Color.White, Color.FromArgb(15, 23, 42));
         publicBtn.Click += (_, _) => ConfigFileHelper.OpenPathOnHost(_paths.ResolvePublicDir(_configStore.LoadOrCreate().PublicRoot), false);
 
-        var configFolderBtn = CreateActionButton("Config & VHosts", Color.White, Color.FromArgb(15, 23, 42), 170, 334, 128);
+        var configFolderBtn = CreateActionButton("Config & VHosts", Color.White, Color.FromArgb(15, 23, 42));
         configFolderBtn.Click += (s, _) => ShowConfigMenu((Button)s!, null);
 
-        var pmaBtn = CreateActionButton("phpMyAdmin", Color.White, Color.FromArgb(15, 23, 42), 306, 334, 104);
+        var pmaBtn = CreateActionButton("phpMyAdmin", Color.White, Color.FromArgb(15, 23, 42));
         pmaBtn.Click += (_, _) => OpenPhpMyAdmin();
 
-        var hideBtn = CreateActionButton("Hide to Tray", Color.White, Color.FromArgb(71, 85, 105), 418, 334, 102);
+        var hideBtn = CreateActionButton("Hide to Tray", Color.White, Color.FromArgb(71, 85, 105));
         hideBtn.Click += (_, _) => HideToTray();
 
-        var exitBtn = CreateActionButton("Exit", Color.White, Color.FromArgb(185, 28, 28), 528, 334, 96);
+        var exitBtn = CreateActionButton("Exit", Color.White, Color.FromArgb(185, 28, 28));
         exitBtn.Click += async (_, _) => await ExitApplicationAsync();
 
+        bottomBar.Controls.AddRange([publicBtn, configFolderBtn, pmaBtn, hideBtn, exitBtn]);
+
+        // 4. Status Strip
         _statusStripLabel = new Label
         {
             Text = "Ready — closing this window minimizes PHP-Fighter to the system tray.",
             ForeColor = Color.FromArgb(100, 116, 139),
-            Location = new Point(16, 380),
-            Size = new Size(608, 22),
-            AutoEllipsis = true
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            UseMnemonic = false,
+            Padding = new Padding(16, 2, 16, 12)
         };
 
-        Controls.AddRange([header, card, publicBtn, configFolderBtn, pmaBtn, hideBtn, exitBtn, _statusStripLabel]);
+        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(cardMarginHost, 0, 1);
+        root.Controls.Add(bottomBar, 0, 2);
+        root.Controls.Add(_statusStripLabel, 0, 3);
+        Controls.Add(root);
 
         // System Tray Icon & Right-Click Menu
         _trayIcon = new NotifyIcon
@@ -222,7 +311,6 @@ public sealed class MainForm : Form
     }
 
     private Panel CreateServiceRow(
-        int top,
         string name,
         Label badge,
         Label info,
@@ -230,34 +318,66 @@ public sealed class MainForm : Form
         Func<Task> onToggle,
         Action<Button> onConfigClick)
     {
-        var row = new Panel
+        var row = new TableLayoutPanel
         {
-            Location = new Point(14, top),
-            Size = new Size(578, 54),
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
             BackColor = Color.FromArgb(248, 250, 252),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(12, 8, 12, 8),
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        row.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Color.FromArgb(226, 232, 240));
+            e.Graphics.DrawRectangle(pen, 0, 0, row.Width - 1, row.Height - 1);
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var leftStack = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            AutoSize = true,
+            WrapContents = false,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0)
         };
 
+        var titleLine = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            Margin = new Padding(0)
+        };
         var nameLbl = new Label
         {
             Text = name,
             Font = new Font("Segoe UI", 10f, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42),
-            Location = new Point(12, 8),
-            AutoSize = true
+            AutoSize = true,
+            UseMnemonic = false,
+            Margin = new Padding(0, 1, 10, 0)
+        };
+        titleLine.Controls.AddRange([nameLbl, badge]);
+        info.UseMnemonic = false;
+        leftStack.Controls.AddRange([titleLine, info]);
+
+        var rightBtns = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(8, 2, 0, 0)
         };
 
-        badge.Location = new Point(112, 8);
-        info.Location = new Point(12, 30);
-
-        toggleBtn.Location = new Point(406, 12);
         toggleBtn.Click += async (_, _) => await onToggle();
-
-        var cfgBtn = CreateSmallButton("Config ▾");
-        cfgBtn.Location = new Point(488, 12);
+        var cfgBtn = CreateRowButton("Config ▾");
         cfgBtn.Click += (_, _) => onConfigClick(cfgBtn);
 
-        row.Controls.AddRange([nameLbl, badge, info, toggleBtn, cfgBtn]);
+        rightBtns.Controls.AddRange([toggleBtn, cfgBtn]);
+        row.Controls.Add(leftStack, 0, 0);
+        row.Controls.Add(rightBtns, 1, 0);
         return row;
     }
 
@@ -513,28 +633,44 @@ public sealed class MainForm : Form
     {
         Text = "STOPPED",
         AutoSize = true,
+        UseMnemonic = false,
         Padding = new Padding(6, 2, 6, 2),
+        Margin = new Padding(0),
         Font = new Font("Segoe UI", 8f, FontStyle.Bold),
         BackColor = Color.FromArgb(241, 245, 249),
         ForeColor = Color.FromArgb(71, 85, 105)
     };
 
-    private static Button CreateSmallButton(string text) => new()
-    {
-        Text = text,
-        Size = new Size(76, 28),
-        FlatStyle = FlatStyle.Flat,
-        BackColor = Color.White,
-        Cursor = Cursors.Hand
-    };
-
-    private static Button CreateActionButton(string text, Color back, Color fore, int x, int y, int width)
+    private static Button CreateRowButton(string text)
     {
         var b = new Button
         {
             Text = text,
-            Location = new Point(x, y),
-            Size = new Size(width, 32),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(90, 34),
+            Padding = new Padding(10, 4, 10, 4),
+            Margin = new Padding(6, 0, 0, 0),
+            UseMnemonic = false,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            Cursor = Cursors.Hand
+        };
+        b.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        return b;
+    }
+
+    private static Button CreateActionButton(string text, Color back, Color fore)
+    {
+        var b = new Button
+        {
+            Text = text,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(88, 34),
+            Padding = new Padding(12, 5, 12, 5),
+            Margin = new Padding(0, 0, 8, 6),
+            UseMnemonic = false,
             FlatStyle = FlatStyle.Flat,
             BackColor = back,
             ForeColor = fore,
