@@ -197,9 +197,11 @@
         <a href="#quickstart">2. Quick Start</a>
         <a href="#folder-layout">3. Portable Folder Layout</a>
         <a href="#dashboard">4. Dashboard Walkthrough</a>
+        <a href="#desktop-gui">— Desktop GUI &amp; Tray</a>
         <a href="#tab-overview">— Overview Tab</a>
         <a href="#tab-versions">— Versions &amp; Ports Tab</a>
         <a href="#tab-databases">— Databases &amp; WordPress</a>
+        <a href="#tab-configs">— Config &amp; VHosts Tab</a>
         <a href="#tab-logs">— Logs Tab</a>
         <a href="#cli">5. CLI Command Reference</a>
         <a href="#cross-platform">6. Cross-Platform &amp; Build</a>
@@ -231,16 +233,17 @@
 
       <section id="quickstart">
         <h2>2. Quick Start</h2>
-        <h3>Launch the Web Control Panel</h3>
+        <h3>Launch the Control Panel</h3>
         <ul>
-          <li><strong>Windows:</strong> Double-click <code>phpfigher.exe</code> or <code>Start-PhpFigher.bat</code>.</li>
+          <li><strong>Windows:</strong> Double-click <code>phpfigher.exe</code> or <code>Start-PhpFigher.bat</code> to open the Desktop Control Panel &amp; System Tray (click <strong>Web Panel</strong> for <code>http://127.0.0.1:9876/</code>).</li>
           <li><strong>macOS:</strong> Double-click <code>Start-PhpFigher.command</code>.</li>
           <li><strong>Linux:</strong> Run <code>./start-phpfigher.sh</code>.</li>
         </ul>
-        <p>The control panel automatically opens in your default browser at <code>http://127.0.0.1:9876/</code>.</p>
+        <p>Your local site opens directly at <code>http://localhost/</code> (default port <code>80</code> on Windows, or <code>http://localhost:8080/</code> on macOS/Linux).</p>
 
         <h3>Run Directly from Source (.NET 8 SDK)</h3>
-        <pre><code>dotnet run --project src/PhpFigher.App</code></pre>
+        <pre><code>dotnet run --project src/PhpFigher.Desktop   # Windows Desktop GUI + Tray
+dotnet run --project src/PhpFigher.App       # Cross-platform CLI &amp; Web Panel</code></pre>
       </section>
 
       <section id="folder-layout">
@@ -269,6 +272,17 @@
           When downloading PHP, MySQL, WordPress, or phpMyAdmin, a live progress banner appears automatically above the tabs showing the version, source URL, and download progress.
         </p>
 
+        <h3 id="desktop-gui">Windows Desktop GUI &amp; System Tray</h3>
+        <p>
+          Double-clicking <code>phpfigher.exe</code> opens a lightweight, resizable native Windows control window with no background command prompt.
+          Closing (<code>X</code>) or minimizing hides it cleanly into the Windows <strong>System Tray</strong> so your servers keep running safely.
+          Right-click the tray icon—or click <strong>Config ▾</strong> on any service row—to start/stop services, edit <code>php.ini</code> / <code>httpd.conf</code> / <code>nginx.conf</code> / VHosts directly, or open their folder location.
+        </p>
+        <figure class="shot">
+          <img src="screenshots/00-desktop-gui.png" alt="PHP-Fighter Windows Desktop Control Panel" />
+          <figcaption>Resizable Windows Desktop Control Panel with per-service controls, Config ▾ menu, and System Tray support.</figcaption>
+        </figure>
+
         <h3 id="tab-overview">Overview Tab</h3>
         <p>
           Manage individual services (<strong>Apache</strong> or <strong>Nginx</strong>, <strong>MySQL</strong>, and <strong>PHP</strong>)
@@ -283,9 +297,9 @@
         <h3 id="tab-versions">Versions &amp; Ports Tab</h3>
         <p>
           Switch between <strong>Nginx</strong> and <strong>Apache</strong>, choose your active <strong>PHP</strong> and
-          <strong>MySQL</strong> versions, and customize <strong>HTTP</strong> (default <code>8080</code>),
+          <strong>MySQL</strong> versions, and customize <strong>HTTP</strong> (default <code>80</code> on Windows / <code>8080</code> on macOS &amp; Linux),
           <strong>MySQL</strong> (default <code>3307</code>), and <strong>FastCGI</strong> (default <code>9000</code>) ports.
-          Use <strong>Auto-Fix Conflicts</strong> if another application is already using a port.
+          Use <strong>Use Port 80 (http://localhost)</strong> or <strong>Auto-Fix Conflicts</strong> if another application is already using a port.
           On the right, browse and install official releases (including older PHP archives).
         </p>
         <figure class="shot">
@@ -304,6 +318,13 @@
           <img src="screenshots/03-databases-wordpress.png" alt="PHP-Fighter Databases and WordPress tab" />
           <figcaption>Databases &amp; WordPress tab with MySQL databases, user/password controls, WordPress quick install, and phpMyAdmin.</figcaption>
         </figure>
+
+        <h3 id="tab-configs">Config &amp; VHosts Tab</h3>
+        <p>
+          Edit the active PHP version's <code>php.ini</code> (stored per version under <code>config/php/&lt;version&gt;/php.ini</code> and preserved across restarts),
+          <code>httpd.conf</code>, <code>httpd-vhosts.conf</code>, <code>nginx.conf</code>, <code>nginx-vhosts.conf</code>, <code>my.ini</code>, and phpMyAdmin's <code>config.inc.php</code>
+          directly in the browser—or click <strong>Open File</strong> / <strong>Folder</strong> to jump straight to their folder location. Use <strong>Add Virtual Host</strong> to create local domains like <code>mysite.test</code> in both Apache and Nginx.
+        </p>
 
         <h3 id="tab-logs">Logs Tab</h3>
         <p>

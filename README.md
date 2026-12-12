@@ -26,7 +26,11 @@ Run **Apache or Nginx**, **any PHP version**, **MySQL**, **WordPress**, and **ph
 
 <br />
 
-<img src="docs/screenshots/01-overview.png" alt="PHP-Fighter Dashboard Overview" width="860" />
+<img src="docs/screenshots/00-desktop-gui.png" alt="PHP-Fighter Windows Desktop Control Panel" width="760" />
+
+<br />
+
+<img src="docs/screenshots/01-overview.png" alt="PHP-Fighter Web Dashboard Overview" width="860" />
 
 </div>
 
@@ -56,9 +60,9 @@ No complicated installers, no registry edits, and no interfering with existing s
 
 ### 1. Windows
 1. Download or clone this repository (or grab the portable release folder).
-2. Double-click **`phpfigher.exe`** or **`Start-PhpFigher.bat`**.
-3. Your browser opens automatically at **`http://127.0.0.1:9876/`**.
-4. Go to **Versions & Ports** → fetch & install **PHP**, **MySQL**, and **Nginx/Apache** → click **Start All**.
+2. Double-click **`phpfigher.exe`** (or **`Start-PhpFigher.bat`**).
+3. The **PHP-Fighter Desktop Control Panel** opens with **System Tray** support (closing `X` minimizes to the tray so your servers keep running safely). Click **Web Panel** anytime to open the browser dashboard at **`http://127.0.0.1:9876/`**.
+4. Use **Versions & Ports** in the Web Panel to download **PHP**, **MySQL**, and **Nginx/Apache**, then click **Start All** and visit **`http://localhost/`** directly (port `80` by default on Windows). *(For terminal automation, use **`phpfigher-cli.exe`**.)*
 
 > **Note:** On Windows, official PHP and Apache builds require the [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). PHP-Fighter automatically checks for it and warns you in the header if missing.
 
